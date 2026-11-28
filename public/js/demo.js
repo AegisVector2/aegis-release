@@ -280,7 +280,7 @@ function renderWatchRight() {
         <div class="kv-row"><span>Hazard type</span><span>${selected.risk.hazard.replace("-", " ")}</span></div>
         <div class="kv-row"><span>Last data update</span><span>${new Date(selected.trust.lastSeen).toLocaleString("en-GB")}</span></div>
       `
-          : "<p style=\"font-size:var(--text-small); color:var(--text-tertiary);\">Select an asset on the map or in the list.</p>"
+          : "<p style=\"font-size:var(--text-small); color:var(--text-secondary);\">Select an asset on the map or in the list.</p>"
       }
     </div>
   `;
@@ -306,7 +306,7 @@ function renderTrustRight() {
         <div class="kv-row"><span>${selected.name}</span><span>${selected.trust.status.replace("-", " ")}</span></div>
         <div class="kv-row"><span>Last verified update</span><span>${new Date(selected.trust.lastSeen).toLocaleString("en-GB")}</span></div>
       `
-          : "<p style=\"font-size:var(--text-small); color:var(--text-tertiary);\">Select an asset to see its trust status.</p>"
+          : "<p style=\"font-size:var(--text-small); color:var(--text-secondary);\">Select an asset to see its trust status.</p>"
       }
     </div>
     <div class="panel-block glass-panel" style="flex:1; min-height:0;">
