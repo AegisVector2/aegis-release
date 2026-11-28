@@ -78,11 +78,19 @@
   <main id="main" tabindex="-1">
     <section class="hero" id="top">
       <div class="hero-media">
-        <img
-          src="/img/hero-earth.webp"
-          alt="Earth seen from space, continents and cloud cover visible against the darkness"
-          fetchpriority="high"
-        />
+        <noscript>
+          <img
+            class="hero-media-fallback"
+            src="/img/hero-earth.webp"
+            alt="Earth seen from space, continents and cloud cover visible against the darkness"
+          />
+        </noscript>
+        <div
+          class="hero-globe-canvas"
+          id="hero-globe"
+          role="img"
+          aria-label="Rotating 3D globe centred on Europe, representing Aegis Vector's satellite-powered coverage"
+        ></div>
       </div>
       <div class="container hero-content">
         <p class="eyebrow">Aegis Vector — Network Resilience</p>

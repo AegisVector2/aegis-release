@@ -1,35 +1,80 @@
 (() => {
   const hero = document.querySelector(".hero");
-  const heroImg = document.querySelector(".hero-media img");
-  if (!hero || !heroImg) return;
+  const container = document.getElementById("hero-globe");
+  if (!hero || !container || typeof maplibregl === "undefined") return;
 
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Roughly central Europe — Aegis Vector's coverage area.
+  const EUROPE_CENTER = [15, 49];
+  const ZOOM_IN = 3.4; // "entered" state — Europe readable
+  const ZOOM_OUT = 0.6; // "scrolled past" state — full globe visible
+  const ENTRANCE_MS = 2600;
 
-  const BASE_SCALE = 1.12;
-  const MAX_PAN_X = -36; // px, drifts left — reads as the globe continuing to turn
-  const MAX_TRANSLATE_Y = 44; // px, slow parallax drift
-  const MAX_EXTRA_SCALE = 0.05;
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
 
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container,
+      style: "https://tiles.openfreemap.org/styles/liberty",
+      center: EUROPE_CENTER,
+      zoom: reduceMotion ? ZOOM_IN : ZOOM_OUT,
+      bearing: 0,
+      pitch: 0,
+      interactive: false,
+      attributionControl: { compact: true },
+    });
+  } catch (err) {
+    console.error("Hero globe failed to initialise", err);
+    return;
+  }
+
+  map.on("style.load", () => {
+    map.setProjection({ type: "globe" });
+  });
+
+  map.on("error", (e) => {
+    console.error("Hero globe error", e && e.error);
+  });
+
+  if (reduceMotion) {
+    map.on("load", () => map.jumpTo({ center: EUROPE_CENTER, zoom: ZOOM_IN }));
+    window.addEventListener("resize", () => map.resize());
+    return;
+  }
+
+  let entranceDone = false;
   let ticking = false;
 
-  function update() {
+  function applyScrollProgress() {
     ticking = false;
+    if (!entranceDone) return;
     const rect = hero.getBoundingClientRect();
     const progress = Math.min(1, Math.max(0, -rect.top / (rect.height || 1)));
-
-    const panX = progress * MAX_PAN_X;
-    const translateY = progress * MAX_TRANSLATE_Y;
-    const scale = BASE_SCALE + progress * MAX_EXTRA_SCALE;
-
-    heroImg.style.transform = `translate3d(${panX}px, ${translateY}px, 0) scale(${scale})`;
+    const zoom = ZOOM_IN + (ZOOM_OUT - ZOOM_IN) * progress;
+    const bearing = progress * -24; // visible rotation as it pulls back
+    map.jumpTo({ center: EUROPE_CENTER, zoom, bearing });
   }
 
   function onScroll() {
     if (ticking) return;
     ticking = true;
-    requestAnimationFrame(update);
+    requestAnimationFrame(applyScrollProgress);
   }
 
-  update();
+  map.on("load", () => {
+    map.easeTo({
+      zoom: ZOOM_IN,
+      duration: ENTRANCE_MS,
+      easing: (t) => 1 - Math.pow(1 - t, 3),
+    });
+    window.setTimeout(() => {
+      entranceDone = true;
+      applyScrollProgress();
+    }, ENTRANCE_MS);
+  });
+
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", () => map.resize());
 })();
