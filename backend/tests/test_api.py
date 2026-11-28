@@ -237,3 +237,31 @@ def test_cors(client):
     assert raspuns.headers[
         "access-control-allow-origin"
     ] == origine
+
+
+# Verificam jurnalul Trust expus prin API
+def test_trust_events(client):
+
+    raspuns = client.get("/api/trust/events")
+    assert raspuns.status_code == 200
+    assert raspuns.json() == {"events": []}
+
+    mesaj = create_telemetry()
+    client.post("/api/trust/telemetry", json=mesaj)
+    client.post("/api/trust/telemetry", json=mesaj)
+    client.post("/api/trust/telemetry", json={"tower_id": "T1"})
+
+    raspuns = client.get("/api/trust/events")
+    assert raspuns.status_code == 200
+
+    date = raspuns.json()
+    assert set(date) == {"events"}
+    assert [
+        (eveniment["accepted"], eveniment["reason"])
+        for eveniment in date["events"]
+    ] == [(True, "verified"), (False, "replay_detected")]
+
+    for eveniment in date["events"]:
+        assert set(eveniment) == {"tower_id", "timestamp", "accepted", "reason"}
+        assert eveniment["tower_id"] == "T1"
+        assert isinstance(eveniment["timestamp"], int)

@@ -222,3 +222,9 @@ def get_verified_state(tower_id: str):
         )
 
     return stare
+
+# Returnam jurnalul verificarilor de telemetrie
+@app.get("/api/trust/events")
+def get_trust_events():
+
+    return {"events": trust.get_events()}

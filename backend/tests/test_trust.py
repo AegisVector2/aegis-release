@@ -244,3 +244,104 @@ def test_missing_verified_state():
     trust = TrustService({"T1": CHEIE_TEST})
 
     assert trust.get_last_verified_state("T1") is None
+
+# Verificam ca jurnalul este initial gol
+def test_events_initially_empty():
+
+    trust = TrustService({"T1": CHEIE_TEST})
+
+    assert trust.get_events() == []
+
+
+# Verificam campurile unui eveniment acceptat si timpul de pe server
+def test_accepted_event(monkeypatch):
+
+    trust = TrustService({"T1": CHEIE_TEST})
+    timp_server = 1_800_000_000
+    monkeypatch.setattr("services.trust.time.time", lambda: timp_server)
+    mesaj = create_telemetry(timestamp=timp_server - 60)
+
+    trust.verify_telemetry(mesaj)
+
+    assert trust.get_events() == [{
+        "tower_id": "T1",
+        "timestamp": timp_server,
+        "accepted": True,
+        "reason": "verified"
+    }]
+
+
+# Verificam campurile unui eveniment respins
+def test_rejected_event(monkeypatch):
+
+    trust = TrustService({"T1": CHEIE_TEST})
+    timp_server = 1_800_000_000
+    monkeypatch.setattr("services.trust.time.time", lambda: timp_server)
+    mesaj = create_telemetry()
+    mesaj.signature = "invalid"
+
+    trust.verify_telemetry(mesaj)
+
+    assert trust.get_events() == [{
+        "tower_id": "T1",
+        "timestamp": timp_server,
+        "accepted": False,
+        "reason": "invalid_signature"
+    }]
+
+
+# Verificam inregistrarea unui replay dupa mesajul acceptat
+def test_replay_event():
+
+    trust = TrustService({"T1": CHEIE_TEST})
+    mesaj = create_telemetry()
+
+    trust.verify_telemetry(mesaj)
+    trust.verify_telemetry(mesaj)
+
+    assert [
+        (eveniment["accepted"], eveniment["reason"])
+        for eveniment in trust.get_events()
+    ] == [(True, "verified"), (False, "replay_detected")]
+
+
+# Verificam ordinea inregistrarii la acelasi timestamp
+def test_events_in_recording_order(monkeypatch):
+
+    trust = TrustService({"T1": CHEIE_TEST})
+    monkeypatch.setattr("services.trust.time.time", lambda: 1_800_000_000)
+    iduri_antene = ["T3", "T1", "T2"]
+
+    for id_antena in iduri_antene:
+        trust.verify_telemetry(create_telemetry(id_antena=id_antena))
+
+    assert [
+        eveniment["tower_id"] for eveniment in trust.get_events()
+    ] == iduri_antene
+
+
+# Verificam eliminarea celor mai vechi evenimente
+def test_events_limit():
+
+    trust = TrustService({"T1": CHEIE_TEST})
+
+    for numar in range(1002):
+        trust.verify_telemetry(create_telemetry(id_antena=f"test-{numar}"))
+
+    assert [
+        eveniment["tower_id"] for eveniment in trust.get_events()
+    ] == [f"test-{numar}" for numar in range(2, 1002)]
+
+
+# Verificam izolarea listei si a evenimentelor returnate
+def test_events_are_copies():
+
+    trust = TrustService({"T1": CHEIE_TEST})
+    trust.verify_telemetry(create_telemetry())
+
+    evenimente = trust.get_events()
+    evenimente[0]["reason"] = "modified"
+    evenimente.clear()
+
+    assert len(trust.get_events()) == 1
+    assert trust.get_events()[0]["reason"] == "verified"

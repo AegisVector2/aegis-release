@@ -504,3 +504,18 @@ Limitari actuale:
 - Datele Research si rezultatele ML nu sunt inca integrate.
 
 Urmatoarea etapa consta in integrarea cu departamentele Research, Machine Learning si Frontend.
+
+26. Phase II - Etapa 1: Trust Events
+
+TrustService inregistreaza in memorie rezultatul fiecarei verificari de telemetrie,
+inclusiv respingerile si detectarile de replay. Fiecare eveniment contine doar
+tower_id, timestamp (momentul verificarii pe server, in secunde Unix), accepted
+si reason. Jurnalul nu include chei, semnaturi, nonce-uri sau starea antenei.
+
+Jurnalul pastreaza maximum 1000 de evenimente si elimina cel mai vechi eveniment
+la depasirea limitei. Lock-ul existent protejeaza validarea, inregistrarea si
+citirea jurnalului. Metoda get_events() returneaza copii in ordinea inregistrarii.
+
+GET /api/trust/events returneaza {"events": [...]}. Datele sunt locale procesului
+si se pierd la repornire. Cererile respinse de FastAPI inainte de verificarea
+telemetriei nu ajung in jurnal.
