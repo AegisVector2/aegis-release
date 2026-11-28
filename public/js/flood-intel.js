@@ -2,10 +2,10 @@ import { createTowerLayer } from "./tower-layer.js";
 import { listRegions, getRegionManifest, getRegionLayer } from "./services/regions.js";
 
 const tiers = { Low: "#16a34a", Medium: "#eab308", High: "#f97316", Critical: "#dc2626" };
-// 4x the real-world-scale lattice tower, since buildTowerMesh() derives every
+// 48x the real-world-scale lattice tower, since buildTowerMesh() derives every
 // other dimension (leg thickness, base radius, etc.) proportionally from
 // height — scaling height alone scales the whole model uniformly.
-const mastHeights = { Low: 180, Medium: 320, High: 520, Critical: 640 };
+const mastHeights = { Low: 2160, Medium: 3840, High: 6240, Critical: 7680 };
 const cellHeights = { Low: 50, Medium: 130, High: 230, Critical: 350 };
 const cellRadius = 95; // metres
 const metersPerDegree = 111_195;
