@@ -1,13 +1,26 @@
 
 import os
 import json
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
 
 from models import Telemetry
 
 from services.loader import load_scenario
+from services.regions import (
+    RegionalDataUnavailableError,
+    RegionalDataValidationError,
+    UnknownLayerError,
+    UnknownRegionError,
+    get_region_layer,
+    get_region_manifest,
+    list_region_layers,
+    list_regions,
+    validate_regional_data
+)
 
 from services.recover import (
     disconnected_population,
@@ -24,11 +37,19 @@ from services.watch import (
 from services.trust import TrustService
 
 
+@asynccontextmanager
+async def lifespan(aplicatie: FastAPI):
+    # Oprim pornirea daca datele regionale nu trec validarea.
+    validate_regional_data()
+    yield
+
+
 # Initializam aplicatia FastAPI
 app = FastAPI(
     title="Aegis Vector API",
     description="Predict. Protect. Reconnect.",
-    version="0.2.0"
+    version="0.2.0",
+    lifespan=lifespan
 )
 
 
@@ -91,6 +112,56 @@ def get_scenario():
     scenariu = load_scenario()
 
     return scenariu
+
+
+# REGIONS
+
+
+@app.exception_handler(UnknownRegionError)
+async def handle_unknown_region(cerere, eroare):
+    return JSONResponse(status_code=404, content={"detail": "Region not found"})
+
+
+@app.exception_handler(UnknownLayerError)
+async def handle_unknown_layer(cerere, eroare):
+    return JSONResponse(status_code=404, content={"detail": "Layer not found"})
+
+
+@app.exception_handler(RegionalDataUnavailableError)
+async def handle_regional_unavailability(cerere, eroare):
+    return JSONResponse(status_code=503, content={"detail": "Regional data unavailable"})
+
+
+@app.exception_handler(RegionalDataValidationError)
+async def handle_regional_validation_error(cerere, eroare):
+    return JSONResponse(status_code=500, content={"detail": "Regional data invalid"})
+
+
+@app.get("/api/regions")
+def get_regions():
+    return list_regions()
+
+
+@app.get("/api/regions/{region}/manifest")
+def get_manifest(region: str):
+    return get_region_manifest(region)
+
+
+@app.get("/api/regions/{region}/layers")
+def get_layers(region: str):
+    return list_region_layers(region)
+
+
+@app.get(
+    "/api/regions/{region}/layers/{layer}",
+    response_class=Response,
+    responses={200: {"content": {"application/geo+json": {}}}}
+)
+def get_layer(region: str, layer: str):
+    return Response(
+        content=get_region_layer(region, layer),
+        media_type="application/geo+json"
+    )
 
 
 # WATCH

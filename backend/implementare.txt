@@ -664,3 +664,81 @@ scenarii sau antene Recover. In aceasta etapa nu sunt inregistrate rute API.
 Testele pot rula fara arhivele externe:
 
 .venv/bin/python -B -m pytest -p no:cacheprovider -q
+31. Phase III.3 - Regional API
+
+FastAPI expune contractul regional schema_version 1 prin patru rute GET:
+
+- /api/regions returneaza schema_version si regions. Fiecare regiune are
+  id, name, country_code, activation_code si aoi_code.
+- /api/regions/{region}/manifest returneaza manifestul normalizat, cu
+  schema_version, region, event_date, source_archive, source_manifest,
+  declared_active_flood_model, kpis, availability si metrics. Metricile ML
+  includ domeniul, evaluarea si provenienta.
+- /api/regions/{region}/layers returneaza schema_version, region si layers.
+  Fiecare strat are id, href, media_type, feature_count, geometry_types,
+  invalid_geometry_count, empty_geometry_count si invalid_geometry_ids.
+- /api/regions/{region}/layers/{layer} returneaza FeatureCollection cu
+  Content-Type application/geo+json. Corpul contine octetii originali,
+  inclusiv proprietatile, valorile null, ID-urile si geometriile.
+
+Regiunile sunt galati si grecia. Fiecare publica predicted_flood_zones,
+flood_extent, telecom_impact_zones, power_grid_scored, cascade_links,
+cell_points si physical_masts. Clientul poate folosi href din catalog.
+
+Erorile din serviciu sunt mapate la raspunsuri JSON cu un camp detail:
+
+- 404 "Region not found" pentru o regiune necunoscuta.
+- 404 "Layer not found" pentru un strat necunoscut al unei regiuni valide.
+- 503 "Regional data unavailable" daca un artefact devine necitibil sau
+  calea sa este nesigura in timpul unei cereri.
+- 500 "Regional data invalid" pentru o eroare de validare semnalata de
+  serviciu in timpul unei cereri, de exemplu la citirea unui manifest
+  cu JSON invalid sau la inspectarea geometriei pentru catalog.
+
+Cererile cu segmente suplimentare care nu se potrivesc rutelor primesc
+404 "Not Found" de la router. Raspunsurile de eroare nu includ cai locale,
+detalii de validare sau stack traces.
+
+Lifespan executa validate_regional_data() o singura data la pornirea
+fiecarui proces. O problema neasteptata de integritate, validare sau
+disponibilitate intrerupe pornirea intregului server. Uvicorn raporteaza
+cauza in logul serverului. In acest caz serverul nu accepta cereri HTTP.
+Cele opt geometrii cunoscute din galati/flood_extent sunt acceptate si
+semnalate in catalog. In timpul cererilor, catalogul inspecteaza doar
+straturile regiunii selectate, manifestul este parsat, iar descarcarea
+citeste direct octetii. Verificarea SHA-256 se face la pornire. Datele
+trebuie pastrate fixe pe durata rularii si validate din nou la repornire.
+
+Pornire din radacina repository-ului:
+
+cd backend
+.venv/bin/python -B -m uvicorn main:app --host 127.0.0.1 --port 8000
+
+Verificare din alt terminal:
+
+curl -fsS http://127.0.0.1:8000/api/regions
+curl -fsS http://127.0.0.1:8000/api/regions/grecia/manifest
+curl -fsS http://127.0.0.1:8000/api/regions/galati/layers
+curl -fsS -D - -o /tmp/galati_flood_extent.geojson http://127.0.0.1:8000/api/regions/galati/layers/flood_extent
+
+Rezumat pentru Frontend
+
+1. GET /api/regions intoarce catalogul. Exemplu de intrare din regions:
+   {"id":"galati","name":"Galați","country_code":"RO","activation_code":"EMSR758","aoi_code":"EMSR758_AOI03"}.
+2. GET /api/regions/grecia/manifest intoarce, printre altele,
+   {"event_date":null,"declared_active_flood_model":null}.
+   In manifestul galati, kpis.observed_flooded_cell_points este null.
+   Afisati null ca informatie indisponibila. Pastrati distinctia intre
+   null, false, 0 si o proprietate absenta. In cell_points, de exemplu,
+   Grecia are flooded_observed, inclusiv valori false, iar stratul Galati
+   nu are aceasta proprietate.
+3. GET /api/regions/galati/layers include pentru flood_extent
+   {"id":"flood_extent","feature_count":180,"invalid_geometry_count":8,"empty_geometry_count":0,"invalid_geometry_ids":["6","9","15","32","45","125","166","172"]}.
+   Folositi ID-urile din catalog pentru a semnala geometriile cunoscute.
+4. GET /api/regions/galati/layers/flood_extent intoarce HTTP 200 si
+   application/geo+json, cu type "FeatureCollection" si toate cele 180
+   de features, inclusiv cele opt geometrii semnalate.
+
+Frontendul foloseste politica CORS existenta. KPI-urile descriu exportul,
+iar metricile descriu evaluarile ML. API-ul regional nu furnizeaza
+inferenta live, statusuri operationale sau simulari Regional Recover.
