@@ -14,14 +14,17 @@
   }
 
   if ("IntersectionObserver" in window && sections.length) {
+    // A thin horizontal band at viewport-center, not "50%+ of the whole
+    // section" — the latter can never be satisfied by a section taller
+    // than ~2x the viewport (e.g. Solutions, with its commercial grid +
+    // pricing tabs), so it would just never activate. Any section crossing
+    // this band is "current", regardless of how tall it is.
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        const visible = entries.find((e) => e.isIntersecting);
         if (visible?.target.id) setActiveSection(visible.target.id);
       },
-      { threshold: [0.5, 0.75] }
+      { rootMargin: "-45% 0px -45% 0px", threshold: 0 }
     );
     sections.forEach((s) => s.id && observer.observe(s));
   }
