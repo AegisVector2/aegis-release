@@ -336,7 +336,7 @@ function renderTrustRight() {
       <h3>Telemetry integrity</h3>
       <div class="kv-row"><span>Accepted updates</span><span>${accepted}</span></div>
       <div class="kv-row"><span>Rejected updates</span><span>${rejected}</span></div>
-      <span class="badge-simulated"><span class="status-dot"></span>${isMockMode() ? "Simulated events" : "Live verification log (pending)"}</span>
+      <span class="badge-simulated"><span class="status-dot"></span>${isMockMode() ? "Simulated events" : state.securityEvents.length ? "Live verification log" : "Live verification log (no events yet)"}</span>
     </div>
     <div class="panel-block glass-panel">
       <h4>Selected asset</h4>
