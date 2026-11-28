@@ -10,6 +10,7 @@ import {
   getRecoverStatus,
   getRecoverCompare,
 } from "./services/recovery.js";
+import { createTowerLayer } from "./tower-layer.js";
 
 // critical/unknown only ever appear with the real backend (classify_risk in
 // services/watch.py) — the mock scenario never produces them.
@@ -29,6 +30,7 @@ const state = {
 };
 
 let map;
+let towerLayer;
 
 function el(id) {
   return document.getElementById(id);
@@ -107,64 +109,39 @@ async function populateScenarioSelect() {
 
 // --- Map ---
 
-function colorExprFor(view) {
-  const map_ = view === "watch" ? RISK_COLORS : view === "trust" ? TRUST_COLORS : RECOVERY_COLORS;
-  const prop = view === "watch" ? "riskLevel" : view === "trust" ? "trustStatus" : "recoveryStatus";
-  const expr = ["match", ["get", prop]];
-  for (const [key, color] of Object.entries(map_)) {
-    expr.push(key, color);
-  }
-  expr.push("#7fd4ff");
-  return expr;
-}
-
-// Stylised 3D asset markers — a small extruded block per asset, height
-// encoding severity. These are illustrative (not real building footprints);
-// the map legend says so. Sized/positioned in real-world metres so they
-// scale naturally with zoom like any other map geometry.
-const ASSET_BLOCK_METRES = 320;
-const ASSET_BLOCK_HEIGHTS = { high: 130, medium: 80, low: 45, critical: 160, unknown: 60, offline: 130, degraded: 80, operational: 45, unverified: 130, "last-trusted": 80, verified: 45 };
-
-function squareFootprint(lon, lat, metres) {
-  const metresPerDegLat = 111320;
-  const metresPerDegLon = 111320 * Math.cos((lat * Math.PI) / 180);
-  const dLat = metres / 2 / metresPerDegLat;
-  const dLon = metres / 2 / metresPerDegLon;
-  return [
-    [
-      [lon - dLon, lat - dLat],
-      [lon + dLon, lat - dLat],
-      [lon + dLon, lat + dLat],
-      [lon - dLon, lat + dLat],
-      [lon - dLon, lat - dLat],
-    ],
-  ];
-}
+// Stylised 3D radio-tower markers — height encodes severity. These are
+// illustrative (not real tower heights); the map legend says so.
+const ASSET_TOWER_HEIGHTS = { high: 130, medium: 80, low: 45, critical: 160, unknown: 60, offline: 130, degraded: 80, operational: 45, unverified: 130, "last-trusted": 80, verified: 45 };
+const TOWER_HIT_RADIUS_PX = 26;
 
 function levelFor(view, asset) {
   return view === "watch" ? asset.risk.level : view === "trust" ? asset.trust.status : asset.recovery.status;
 }
 
-function assetBlocksToGeoJSON(assets) {
-  return {
-    type: "FeatureCollection",
-    features: assets.map((a) => {
-      const [lon, lat] = a.coordinates;
-      const level = levelFor(state.view, a);
-      return {
-        type: "Feature",
-        geometry: { type: "Polygon", coordinates: squareFootprint(lon, lat, ASSET_BLOCK_METRES) },
-        properties: {
-          id: a.id,
-          name: a.name,
-          riskLevel: a.risk.level,
-          trustStatus: a.trust.status,
-          recoveryStatus: a.recovery.status,
-          height: ASSET_BLOCK_HEIGHTS[level] ?? 40,
-        },
-      };
-    }),
-  };
+function towerHeightFor(asset) {
+  return ASSET_TOWER_HEIGHTS[levelFor(state.view, asset)] ?? 40;
+}
+
+function towerColorFor(asset) {
+  const colors = state.view === "watch" ? RISK_COLORS : state.view === "trust" ? TRUST_COLORS : RECOVERY_COLORS;
+  return colors[levelFor(state.view, asset)] ?? "#7fd4ff";
+}
+
+// Custom WebGL layers (the tower models) don't participate in MapLibre's
+// layer-scoped click/hover events — hit-test in screen space against each
+// asset's projected position instead.
+function assetNearPoint(point) {
+  let closest = null;
+  let closestDist = TOWER_HIT_RADIUS_PX;
+  for (const asset of state.assets) {
+    const projected = map.project(asset.coordinates);
+    const dist = Math.hypot(projected.x - point.x, projected.y - point.y);
+    if (dist < closestDist) {
+      closestDist = dist;
+      closest = asset;
+    }
+  }
+  return closest;
 }
 
 const MAP_DEFAULT_VIEW = { center: [27.99, 45.44], zoom: 10.5, pitch: 45, bearing: 0 };
@@ -218,22 +195,9 @@ function initMap() {
   });
 
   map.on("load", () => {
-    map.addSource("command-assets-blocks", { type: "geojson", data: assetBlocksToGeoJSON(state.assets) });
-    // Stylised 3D blocks ARE the marker (height = severity) — no separate
-    // flat circle on top, since a circle anchored at a block's ground
-    // centre sits under its opaque roof face and gets depth-occluded at
-    // a pitched camera angle.
-    map.addLayer({
-      id: "command-assets-blocks",
-      type: "fill-extrusion",
-      source: "command-assets-blocks",
-      paint: {
-        "fill-extrusion-color": colorExprFor(state.view),
-        "fill-extrusion-height": ["get", "height"],
-        "fill-extrusion-base": 0,
-        "fill-extrusion-opacity": 0.88,
-      },
-    });
+    towerLayer = createTowerLayer("command-assets-towers");
+    map.addLayer(towerLayer);
+    towerLayer.setTowers(state.assets, towerHeightFor, towerColorFor);
 
     map.addSource("command-hazards", { type: "geojson", data: state.hazards ?? { type: "FeatureCollection", features: [] } });
     map.addLayer({
@@ -252,11 +216,16 @@ function initMap() {
       paint: { "line-color": ["match", ["get", "riskLevel"], "high", "#ff5d6c", "medium", "#ffb648", "#7fd4ff"], "line-width": 1.5 },
     });
 
-    map.on("click", "command-assets-blocks", (e) => {
-      selectAsset(e.features[0].properties.id);
+    // The tower layer is a custom WebGL layer — MapLibre's layer-scoped
+    // click/mouseenter/mouseleave events don't fire for it, so hit-test in
+    // screen space against each asset's projected position instead.
+    map.on("click", (e) => {
+      const asset = assetNearPoint(e.point);
+      if (asset) selectAsset(asset.id);
     });
-    map.on("mouseenter", "command-assets-blocks", () => (map.getCanvas().style.cursor = "pointer"));
-    map.on("mouseleave", "command-assets-blocks", () => (map.getCanvas().style.cursor = ""));
+    map.on("mousemove", (e) => {
+      map.getCanvas().style.cursor = assetNearPoint(e.point) ? "pointer" : "";
+    });
 
     applyViewToMap();
   });
@@ -265,9 +234,8 @@ function initMap() {
 }
 
 function applyViewToMap() {
-  if (!map || !map.getLayer("command-assets-blocks")) return;
-  map.getSource("command-assets-blocks").setData(assetBlocksToGeoJSON(state.assets));
-  map.setPaintProperty("command-assets-blocks", "fill-extrusion-color", colorExprFor(state.view));
+  if (!map || !towerLayer) return;
+  towerLayer.setTowers(state.assets, towerHeightFor, towerColorFor);
 
   const showHazards = state.view === "watch" && el("hazard-toggle")?.checked;
   const visibility = showHazards ? "visible" : "none";
@@ -289,7 +257,7 @@ function legendFor(view) {
         .map(([key, color]) => `<li><span class="status-dot" style="background:${color}"></span>${key.replace("-", " ")}</li>`)
         .join("")}
     </ul>
-    <p class="map-legend-note">3D blocks are illustrative markers — height encodes severity, not real building size.</p>
+    <p class="map-legend-note">Tower height is illustrative — it encodes severity, not real mast height.</p>
   `;
 }
 
