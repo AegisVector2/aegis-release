@@ -1,0 +1,160 @@
+AEGIS VECTOR - IMPLEMENTARE BACKEND
+========================================
+
+1. CONFIGURAREA PROIECTULUI
+
+Backendul este dezvoltat în Python 3.12, folosind frameworkul FastAPI. Dezvoltarea se realizează în WSL, pe Ubuntu, în branchul backend al repository-ului comun.
+
+A fost creat un mediu virtual (.venv) pentru izolarea bibliotecilor proiectului de cele ale sistemului de operare.
+
+2. REQUIREMENTS.TXT
+
+Conține bibliotecile necesare dezvoltării backendului:
+
+- fastapi: permite crearea endpointurilor prin care frontendul comunică cu backendul.
+- uvicorn: pornește și menține serverul aplicației.
+- pydantic: definește și validează structurile de date.
+- numpy: permite efectuarea calculelor numerice.
+- pandas: permite prelucrarea și organizarea seturilor de date.
+- networkx: permite reprezentarea rețelelor prin grafuri și aplicarea algoritmilor pe acestea.
+- shapely: permite efectuarea operațiilor geometrice, precum intersecția dintre zone inundate și infrastructură.
+- geopandas: permite prelucrarea datelor geografice.
+- pytest: permite testarea automată a codului.
+
+3. MAIN.PY
+
+Reprezintă punctul de intrare în aplicația backend.
+
+Prin FastAPI() este creată instanța aplicației, având numele, descrierea și versiunea proiectului.
+
+Funcția root():
+- Este apelată prin GET /.
+- Returnează numele proiectului și starea serverului.
+
+Funcția health():
+- Este apelată prin GET /api/health.
+- Permite verificarea disponibilității backendului.
+
+Serverul este pornit folosind comanda:
+
+uvicorn main:app --reload
+
+Parametrul --reload permite repornirea automată a serverului atunci când codul sursă este modificat.
+
+La adresa localhost:8000/docs este disponibilă interfața Swagger, prin care pot fi vizualizate și testate endpointurile.
+
+4. MODELS.PY
+
+Conține modelele de date utilizate în cadrul aplicației.
+
+Toate clasele moștenesc BaseModel din biblioteca Pydantic. Astfel, datele pot fi validate automat și convertite în format JSON.
+
+Field permite impunerea unor restricții asupra valorilor numerice, iar Literal permite limitarea valorilor la un set prestabilit.
+
+4.1. Clasa Tower
+
+Reprezintă o antenă de telecomunicații.
+
+Atribute:
+- id: identificatorul unic al antenei.
+- name: denumirea antenei.
+- latitude: latitudinea antenei.
+- longitude: longitudinea antenei.
+- status: starea antenei (operational, damaged sau offline).
+- coverage_radius: raza de acoperire, exprimată în kilometri.
+- repair_time: durata estimată a reparației, exprimată în ore.
+- accessible: indică dacă antena este accesibilă echipelor de intervenție.
+
+Clasa va fi utilizată pentru identificarea antenelor avariate și stabilirea priorității intervențiilor.
+
+4.2. Clasa PopulationZone
+
+Reprezintă o zonă locuită care poate fi deservită de una sau mai multe antene.
+
+Atribute:
+- id: identificatorul zonei.
+- name: denumirea zonei.
+- latitude: latitudinea zonei.
+- longitude: longitudinea zonei.
+- population: numărul de locuitori.
+- tower_ids: lista identificatorilor antenelor care acoperă zona.
+
+Utilizarea unei liste de antene permite reprezentarea acoperirii suprapuse și evitarea numărării multiple a populației reconectate.
+
+4.3. Clasa RepairCrew
+
+Reprezintă o echipă de intervenție.
+
+Atribute:
+- id: identificatorul echipei.
+- latitude: latitudinea poziției echipei.
+- longitude: longitudinea poziției echipei.
+- available: indică disponibilitatea echipei.
+
+Clasa va fi utilizată pentru distribuirea echipelor către infrastructura avariată.
+
+4.4. Clasa CriticalService
+
+Reprezintă un serviciu esențial, precum un spital sau un centru de intervenție.
+
+Atribute:
+- id: identificatorul serviciului.
+- name: denumirea serviciului.
+- type: tipul serviciului.
+- zone_id: identificatorul zonei în care se află.
+- priority: nivelul de prioritate, între 1 și 5.
+
+Clasa permite introducerea serviciilor esențiale în algoritmul de prioritizare a reparațiilor.
+
+4.5. Clasa Hazard
+
+Reprezintă un pericol natural sau de mediu.
+
+Atribute:
+- id: identificatorul pericolului.
+- type: tipul pericolului, de exemplu inundație.
+- severity: severitatea pericolului, între 0 și 1.
+- geometry: reprezentarea geografică în format GeoJSON.
+- source: sursa informației.
+
+Clasa va permite integrarea datelor Copernicus și identificarea infrastructurii expuse la riscuri.
+
+4.6. Clasa Telemetry
+
+Reprezintă un mesaj primit privind starea unei antene.
+
+Atribute:
+- tower_id: identificatorul antenei.
+- status: starea raportată a antenei.
+- timestamp: momentul generării mesajului, exprimat în secunde Unix.
+- nonce: identificator utilizat pentru prevenirea reutilizării mesajelor.
+- signature: semnătura criptografică a mesajului.
+
+Clasa va fi utilizată de componenta Aegis Trust pentru verificarea autenticității și integrității informațiilor primite.
+
+5. GITIGNORE
+
+Exclude din repository fișierele care nu trebuie distribuite:
+
+- .venv/ - mediul virtual Python.
+- __pycache__/ - fișiere generate automat de Python.
+- *.pyc - fișiere Python compilate.
+- .env - variabile de mediu și eventuale chei secrete.
+- .pytest_cache/ - fișiere temporare generate în timpul testării.
+
+6. STRUCTURA COMPONENTELOR URMĂTOARE
+
+services/recover.py:
+Va conține algoritmii de prioritizare și optimizare a reparațiilor.
+
+services/trust.py:
+Va conține mecanismele de autentificare criptografică și verificare a mesajelor.
+
+services/watch.py:
+Va conține algoritmii de analiză geografică și evaluare a riscurilor.
+
+data/:
+Va conține seturile de date simulate și datele geografice reale.
+
+tests/:
+Va conține testele automate ale componentelor backend.
