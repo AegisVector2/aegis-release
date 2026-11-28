@@ -1,0 +1,92 @@
+/*
+  Aegis Vector design tokens.
+  Breakpoints are not CSS custom properties (media queries can't consume
+  them) — documented here, used consistently across main.css/components.css:
+    --bp-mobile:  up to 640px
+    --bp-tablet:  641px–1024px
+    --bp-desktop: 1025px and up
+*/
+
+:root {
+  color-scheme: dark;
+
+  /* Background */
+  --bg-deep: #05070c;
+  --bg-midnight: #0a1220;
+  --bg-midnight-soft: #0f1b30;
+
+  /* Glass surfaces */
+  --surface-glass: rgba(18, 28, 46, 0.55);
+  --surface-glass-soft: rgba(18, 28, 46, 0.35);
+  --surface-glass-strong: rgba(14, 22, 38, 0.78);
+  --surface-glass-fallback: #101a2c; /* used when backdrop-filter unsupported */
+  --surface-border: rgba(180, 205, 235, 0.14);
+  --surface-border-strong: rgba(180, 205, 235, 0.24);
+
+  /* Text */
+  --text-primary: #f3f6fb;
+  --text-secondary: rgba(243, 246, 251, 0.72);
+  --text-tertiary: rgba(243, 246, 251, 0.48);
+  --text-on-accent: #04101c;
+
+  /* Accents */
+  --accent-ice: #7fd4ff;
+  --accent-ice-strong: #aee6ff;
+  --accent-silver: #c7d2e0;
+
+  /* Operational status */
+  --status-green: #3ddc8d;
+  --status-amber: #ffb648;
+  --status-red: #ff5d6c;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 20px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --space-7: 72px;
+  --space-8: 112px;
+
+  /* Typography scale */
+  --font-display: "Aegis Sans", -apple-system, "SF Pro Display", "Segoe UI",
+    system-ui, sans-serif;
+  --font-body: -apple-system, "SF Pro Text", "Segoe UI", system-ui,
+    sans-serif;
+  --text-hero: clamp(2.6rem, 6vw, 5.2rem);
+  --text-h1: clamp(2rem, 3.6vw, 3.25rem);
+  --text-h2: clamp(1.5rem, 2.4vw, 2.25rem);
+  --text-h3: clamp(1.15rem, 1.6vw, 1.5rem);
+  --text-body: 1.0625rem;
+  --text-small: 0.9rem;
+  --text-caption: 0.78rem;
+
+  /* Glass treatment */
+  --blur-sm: 10px;
+  --blur-md: 20px;
+  --blur-lg: 32px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* Shadow */
+  --shadow-glass: 0 1px 1px rgba(255, 255, 255, 0.06) inset,
+    0 20px 60px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.35);
+
+  /* Motion */
+  --motion-fast: 140ms;
+  --motion-base: 280ms;
+  --motion-slow: 520ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+  }
+}
