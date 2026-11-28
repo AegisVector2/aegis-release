@@ -551,3 +551,48 @@ httpx.MockTransport, fara un server extern.
 
 Suita completa a trecut in mediul virtual existent: 69 de teste. Starlette
 a emis un avertisment de deprecere pentru utilizarea httpx cu TestClient.
+
+28. Phase II - Scenario Validation
+
+Loaderul pastreaza validarile existente si verifica unicitatea
+identificatorilor din hazards. Fiecare tower_id din tower_risks trebuie sa
+existe in inventar si poate avea o singura evaluare, indiferent de event_code.
+Backendul gestioneaza un singur eveniment per scenariu.
+
+Shapely interpreteaza geometria fiecarui hazard si verifica daca aceasta
+contine date si este valida. Mesajele pentru erorile de geometrie si pentru
+duplicate includ identificatorul hazardului sau al antenei.
+
+Listele hazards si tower_risks pot fi goale. Valorile necunoscute raman null
+in flood_label, flood_probability si flood_depth. Structura JSON si
+contractul API sunt pastrate.
+
+Validarea geometriei este structurala si topologica. Ea nu verifica sistemul
+de coordonate sau corespondenta cu datele Research. Evaluarile ML nu sunt
+importate in aceasta etapa.
+
+29. Phase II - Recover Horizon
+
+simulate_recovery foloseste implicit maximul dintre 48 de ore si durata
+reparatiilor din ordinea primita. compare_strategies foloseste un orizont
+comun, calculat ca maximul dintre 48 de ore si durata tuturor reparatiilor
+posibile. Sunt incluse doar antenele neoperationale si accesibile.
+
+Un orizont explicit poate fi mai scurt de 48 de ore daca acopera reparatiile.
+Duratele sunt insumate cu fsum. O depasire in limita tolerantei relative
+de 1e-12 este tratata ca o coincidenta cu finalul orizontului.
+
+total_repair_time indica durata reparatiilor, iar simulation_horizon
+indica durata evaluarii. Populatia si serviciile inca deconectate dupa
+ultima reparatie acumuleaza pierderi pana la orizont. Daca nu se poate
+repara nicio antena, pierderile se acumuleaza pe intregul orizont.
+Pierderile serviciilor sunt calculate atat ca ore, cat si ponderat cu
+prioritatea fiecarui serviciu.
+
+Timeline pastreaza structura existenta si include un punct final fara
+reparatie atunci cand orizontul depaseste durata reparatiilor. Scenariul
+sintetic pastreaza 12000 si 7000 person-hours lost, deoarece populatia
+initial deconectata este complet reconectata la finalul reparatiilor.
+
+Reparatiile sunt secventiale, iar timpul de deplasare al echipelor nu
+este inclus. Impactul este calculat pana la orizontul simularii.

@@ -1,3 +1,4 @@
+from math import fsum, isclose
 
 from models import Tower, PopulationZone, CriticalService
 
@@ -7,8 +8,12 @@ from services.recover import (
     is_connected,
     conventional_strategy,
     optimized_strategy,
-    priority_strategy
+    priority_strategy,
+    repairable_towers
 )
+
+
+_ORIZONT_IMPLICIT = 48.0
 
 
 # Determinam serviciile esentiale deconectate
@@ -77,6 +82,7 @@ def simulate_recovery(
     numar_initial_servicii = len(servicii_deconectate)
 
     timp_scurs = 0.0
+    durate_reparatii = []
     persoana_ore_pierdute = 0.0
     serviciu_ore_pierdute = 0.0
     serviciu_ore_ponderate = 0.0
@@ -121,6 +127,7 @@ def simulate_recovery(
             )
 
         durata = antena_selectata.repair_time
+        durate_reparatii.append(durata)
 
         # Calculam impactul asupra populatiei
         persoana_ore_pierdute += (
@@ -180,14 +187,25 @@ def simulate_recovery(
         })
 
     # Stabilim orizontul simularii
-    if orizont is None:
-        orizont = timp_scurs
+    timp_total_reparatii = fsum(durate_reparatii)
 
-    if orizont < timp_scurs:
-        raise ValueError("Invalid simulation horizon")
+    if orizont is None:
+        orizont = max(_ORIZONT_IMPLICIT, timp_total_reparatii)
+
+    if orizont < timp_total_reparatii:
+        if not isclose(orizont, timp_total_reparatii, rel_tol=1e-12):
+            raise ValueError("Invalid simulation horizon")
+
+        timp_total_reparatii = orizont
+
+    # Aliniem finalul reparatiilor cu suma precisa a duratelor
+    if durate_reparatii:
+        for punct in evolutie:
+            punct["time"] = min(punct["time"], timp_total_reparatii)
+        evolutie[-1]["time"] = timp_total_reparatii
 
     # Calculam pierderile dupa ultima reparatie
-    timp_ramas = orizont - timp_scurs
+    timp_ramas = orizont - timp_total_reparatii
 
     if timp_ramas > 0:
 
@@ -235,7 +253,7 @@ def simulate_recovery(
             numar_initial_servicii
             - len(servicii_deconectate)
         ),
-        "total_repair_time": timp_scurs,
+        "total_repair_time": timp_total_reparatii,
         "simulation_horizon": orizont,
         "person_hours_lost": persoana_ore_pierdute,
         "service_hours_lost": serviciu_ore_pierdute,
@@ -289,14 +307,12 @@ def compare_strategies(
     # Stabilim un orizont comun pentru toate strategiile
     if orizont is None:
 
-        orizont = 0.0
+        durate_reparatii = []
 
-        for antena in antene:
-            if (
-                antena.status != "operational"
-                and antena.accessible
-            ):
-                orizont += antena.repair_time
+        for antena in repairable_towers(antene):
+            durate_reparatii.append(antena.repair_time)
+
+        orizont = max(_ORIZONT_IMPLICIT, fsum(durate_reparatii))
 
     # Simulam cele trei strategii
     rezultat_conventional = simulate_recovery(
