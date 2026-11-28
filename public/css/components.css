@@ -1,12 +1,32 @@
 /* Reusable Liquid Glass components shared by the marketing site and Aegis Command. */
 
 .glass-panel {
+  position: relative;
   background: var(--surface-glass);
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
+}
+
+/* Specular sheen shared by every glass surface — a soft diagonal highlight
+   suggesting light catching a curved, lit-from-above edge. Sized to the
+   element's own padding box via inset:0 + border-radius:inherit, so it
+   doesn't need overflow:hidden on surfaces that also scroll internally. */
+.glass-panel::before,
+.glass-nav::before,
+.nav-mobile-panel::before,
+.map-legend::before,
+.map-mode-switch::before,
+.map-info-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-sheen);
+  mix-blend-mode: screen;
+  pointer-events: none;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -15,6 +35,15 @@
   .map-legend,
   .badge-simulated {
     background: var(--surface-glass-fallback);
+  }
+
+  .glass-panel::before,
+  .glass-nav::before,
+  .nav-mobile-panel::before,
+  .map-legend::before,
+  .map-mode-switch::before,
+  .map-info-panel::before {
+    display: none;
   }
 }
 
@@ -36,8 +65,8 @@
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-float);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
   transition: background var(--motion-base) var(--ease-out),
     border-color var(--motion-base) var(--ease-out);
 }
@@ -110,8 +139,8 @@
   border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
 }
 
 .nav-mobile-panel.is-open {
@@ -169,6 +198,8 @@
   background: var(--surface-glass-soft);
   border-color: var(--surface-border-strong);
   color: var(--text-primary);
+  backdrop-filter: var(--blur-sm);
+  -webkit-backdrop-filter: var(--blur-sm);
 }
 
 .btn-secondary:hover {
@@ -180,6 +211,11 @@
   background: transparent;
   color: var(--text-secondary);
   border-color: var(--surface-border);
+}
+
+.btn-primary,
+.btn-secondary {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 18px rgba(0, 0, 0, 0.22);
 }
 
 .btn-ghost:hover {
@@ -289,8 +325,8 @@
   border-radius: var(--radius-md);
   background: var(--surface-glass);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(var(--blur-sm));
-  -webkit-backdrop-filter: blur(var(--blur-sm));
+  backdrop-filter: var(--blur-sm);
+  -webkit-backdrop-filter: var(--blur-sm);
   min-width: 190px;
 }
 
@@ -329,8 +365,8 @@
   border-radius: var(--radius-pill);
   background: var(--surface-glass);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(var(--blur-sm));
-  -webkit-backdrop-filter: blur(var(--blur-sm));
+  backdrop-filter: var(--blur-sm);
+  -webkit-backdrop-filter: var(--blur-sm);
 }
 
 .map-mode-switch button {
@@ -361,8 +397,8 @@
   border-radius: var(--radius-md);
   background: var(--surface-glass);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(var(--blur-sm));
-  -webkit-backdrop-filter: blur(var(--blur-sm));
+  backdrop-filter: var(--blur-sm);
+  -webkit-backdrop-filter: var(--blur-sm);
 }
 
 .map-info-panel h4 {

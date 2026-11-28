@@ -62,19 +62,31 @@
   --text-small: 0.9rem;
   --text-caption: 0.78rem;
 
-  /* Glass treatment */
-  --blur-sm: 10px;
-  --blur-md: 20px;
-  --blur-lg: 32px;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
+  /* Glass treatment — blur tokens include a saturation boost, which is what
+     actually reads as "frosted glass" rather than plain blur. */
+  --blur-sm: blur(12px) saturate(150%);
+  --blur-md: blur(28px) saturate(180%);
+  --blur-lg: blur(40px) saturate(180%);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 26px;
   --radius-pill: 999px;
 
-  /* Shadow */
-  --shadow-glass: 0 1px 1px rgba(255, 255, 255, 0.06) inset,
-    0 20px 60px rgba(0, 0, 0, 0.45);
-  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.35);
+  /* A soft diagonal specular highlight, laid over glass surfaces via a
+     ::before pseudo-element to suggest light catching a curved edge. */
+  --glass-sheen: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 35%,
+    rgba(255, 255, 255, 0) 62%
+  );
+
+  /* Shadow — layered to read as glass thickness: a bright top inset edge,
+     a dark bottom inset edge, then an ambient outer float shadow. */
+  --shadow-glass: 0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 -1px 0 rgba(0, 0, 0, 0.3) inset, 0 28px 70px rgba(0, 0, 0, 0.48);
+  --shadow-float: 0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 14px 44px rgba(0, 0, 0, 0.38);
 
   /* Motion */
   --motion-fast: 140ms;

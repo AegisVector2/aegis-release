@@ -16,6 +16,7 @@ body.command-body {
 /* Top bar */
 
 .command-topbar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -23,9 +24,18 @@ body.command-body {
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--surface-border);
   background: var(--surface-glass-strong);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
+  backdrop-filter: var(--blur-md);
+  -webkit-backdrop-filter: var(--blur-md);
   flex-wrap: wrap;
+}
+
+.command-topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--glass-sheen);
+  mix-blend-mode: screen;
+  pointer-events: none;
 }
 
 .command-brand {
