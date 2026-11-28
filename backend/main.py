@@ -4,10 +4,11 @@ import json
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from models import Telemetry
 
-from services.loader import load_scenario
+from services.loader import DATA_PATH, load_scenario
 
 from services.recover import (
     disconnected_population,
@@ -230,3 +231,70 @@ def get_verified_state(tower_id: str):
 def get_trust_events():
 
     return {"events": trust.get_events()}
+
+
+# Datele regionale disponibile pentru frontend
+REGIONS = {
+    "galati": "Galați Floods — EMSR758",
+    "grecia": "Storm Daniel — EMSR692"
+}
+
+REGION_LAYERS = {
+    "predicted_flood_zones",
+    "flood_extent",
+    "telecom_impact_zones",
+    "power_grid_scored",
+    "cascade_links",
+    "cell_points",
+    "physical_masts"
+}
+
+
+# Validam regiunea inainte de a construi calea catre director
+def get_region_path(region: str):
+
+    if region not in REGIONS:
+        raise HTTPException(status_code=404, detail="Unknown region")
+
+    return DATA_PATH / "regions" / region
+
+
+@app.get("/api/regions")
+def get_regions():
+
+    return {
+        "regions": [
+            {"id": region, "name": nume}
+            for region, nume in REGIONS.items()
+        ]
+    }
+
+
+# Citim metadatele modelului si rezultatele validarii
+@app.get("/api/regions/{region}/manifest")
+def get_region_manifest(region: str):
+
+    cale = get_region_path(region)
+    rezultat = {"region": region}
+
+    for cheie, nume_fisier in (
+        ("manifest", "manifest.json"),
+        ("weights", "weights_v4.json"),
+        ("metrics", "metrics.json")
+    ):
+        with open(cale / nume_fisier, "r", encoding="utf-8") as fisier:
+            rezultat[cheie] = json.load(fisier)
+
+    return rezultat
+
+
+# Servim fisierul GeoJSON direct dupa validarea stratului
+@app.get("/api/regions/{region}/layers/{layer}")
+def get_region_layer(region: str, layer: str):
+
+    cale = get_region_path(region)
+
+    if layer not in REGION_LAYERS:
+        raise HTTPException(status_code=404, detail="Unknown layer")
+
+    return FileResponse(cale / f"{layer}.geojson", media_type="application/geo+json")
