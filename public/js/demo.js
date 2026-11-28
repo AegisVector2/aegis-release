@@ -110,21 +110,78 @@ function colorExprFor(view) {
   return expr;
 }
 
-function assetsToGeoJSON(assets) {
+// Stylised 3D asset markers — a small extruded block per asset, height
+// encoding severity. These are illustrative (not real building footprints);
+// the map legend says so. Sized/positioned in real-world metres so they
+// scale naturally with zoom like any other map geometry.
+const ASSET_BLOCK_METRES = 320;
+const ASSET_BLOCK_HEIGHTS = { high: 130, medium: 80, low: 45, offline: 130, degraded: 80, operational: 45, unverified: 130, "last-trusted": 80, verified: 45 };
+
+function squareFootprint(lon, lat, metres) {
+  const metresPerDegLat = 111320;
+  const metresPerDegLon = 111320 * Math.cos((lat * Math.PI) / 180);
+  const dLat = metres / 2 / metresPerDegLat;
+  const dLon = metres / 2 / metresPerDegLon;
+  return [
+    [
+      [lon - dLon, lat - dLat],
+      [lon + dLon, lat - dLat],
+      [lon + dLon, lat + dLat],
+      [lon - dLon, lat + dLat],
+      [lon - dLon, lat - dLat],
+    ],
+  ];
+}
+
+function levelFor(view, asset) {
+  return view === "watch" ? asset.risk.level : view === "trust" ? asset.trust.status : asset.recovery.status;
+}
+
+function assetBlocksToGeoJSON(assets) {
   return {
     type: "FeatureCollection",
-    features: assets.map((a) => ({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: a.coordinates },
-      properties: {
-        id: a.id,
-        name: a.name,
-        riskLevel: a.risk.level,
-        trustStatus: a.trust.status,
-        recoveryStatus: a.recovery.status,
-      },
-    })),
+    features: assets.map((a) => {
+      const [lon, lat] = a.coordinates;
+      const level = levelFor(state.view, a);
+      return {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: squareFootprint(lon, lat, ASSET_BLOCK_METRES) },
+        properties: {
+          id: a.id,
+          name: a.name,
+          riskLevel: a.risk.level,
+          trustStatus: a.trust.status,
+          recoveryStatus: a.recovery.status,
+          height: ASSET_BLOCK_HEIGHTS[level] ?? 40,
+        },
+      };
+    }),
   };
+}
+
+const MAP_DEFAULT_VIEW = { center: [27.99, 45.44], zoom: 10.5, pitch: 45, bearing: 0 };
+
+class ResetViewControl {
+  onAdd(mapInstance) {
+    this._map = mapInstance;
+    this._container = document.createElement("div");
+    this._container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = "Reset map view";
+    button.setAttribute("aria-label", "Reset map view");
+    button.innerHTML =
+      '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true" style="display:block;margin:auto;"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    button.addEventListener("click", () => {
+      this._map.easeTo({ ...MAP_DEFAULT_VIEW, duration: 600 });
+    });
+    this._container.appendChild(button);
+    return this._container;
+  }
+  onRemove() {
+    this._container.remove();
+    this._map = undefined;
+  }
 }
 
 function initMap() {
@@ -136,11 +193,11 @@ function initMap() {
   map = new maplibregl.Map({
     container: "command-map",
     style: "https://tiles.openfreemap.org/styles/liberty",
-    center: [27.99, 45.44],
-    zoom: 10.5,
+    ...MAP_DEFAULT_VIEW,
   });
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  map.addControl(new ResetViewControl(), "bottom-right");
   if (typeof maplibregl.GlobeControl === "function") {
     map.addControl(new maplibregl.GlobeControl(), "bottom-right");
   }
@@ -153,16 +210,20 @@ function initMap() {
   });
 
   map.on("load", () => {
-    map.addSource("command-assets", { type: "geojson", data: assetsToGeoJSON(state.assets) });
+    map.addSource("command-assets-blocks", { type: "geojson", data: assetBlocksToGeoJSON(state.assets) });
+    // Stylised 3D blocks ARE the marker (height = severity) — no separate
+    // flat circle on top, since a circle anchored at a block's ground
+    // centre sits under its opaque roof face and gets depth-occluded at
+    // a pitched camera angle.
     map.addLayer({
-      id: "command-assets-circle",
-      type: "circle",
-      source: "command-assets",
+      id: "command-assets-blocks",
+      type: "fill-extrusion",
+      source: "command-assets-blocks",
       paint: {
-        "circle-radius": 9,
-        "circle-color": colorExprFor(state.view),
-        "circle-stroke-width": 2,
-        "circle-stroke-color": "rgba(5,7,12,0.85)",
+        "fill-extrusion-color": colorExprFor(state.view),
+        "fill-extrusion-height": ["get", "height"],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 0.88,
       },
     });
 
@@ -183,11 +244,11 @@ function initMap() {
       paint: { "line-color": ["match", ["get", "riskLevel"], "high", "#ff5d6c", "medium", "#ffb648", "#7fd4ff"], "line-width": 1.5 },
     });
 
-    map.on("click", "command-assets-circle", (e) => {
+    map.on("click", "command-assets-blocks", (e) => {
       selectAsset(e.features[0].properties.id);
     });
-    map.on("mouseenter", "command-assets-circle", () => (map.getCanvas().style.cursor = "pointer"));
-    map.on("mouseleave", "command-assets-circle", () => (map.getCanvas().style.cursor = ""));
+    map.on("mouseenter", "command-assets-blocks", () => (map.getCanvas().style.cursor = "pointer"));
+    map.on("mouseleave", "command-assets-blocks", () => (map.getCanvas().style.cursor = ""));
 
     applyViewToMap();
   });
@@ -196,9 +257,9 @@ function initMap() {
 }
 
 function applyViewToMap() {
-  if (!map || !map.getLayer("command-assets-circle")) return;
-  map.getSource("command-assets").setData(assetsToGeoJSON(state.assets));
-  map.setPaintProperty("command-assets-circle", "circle-color", colorExprFor(state.view));
+  if (!map || !map.getLayer("command-assets-blocks")) return;
+  map.getSource("command-assets-blocks").setData(assetBlocksToGeoJSON(state.assets));
+  map.setPaintProperty("command-assets-blocks", "fill-extrusion-color", colorExprFor(state.view));
 
   const showHazards = state.view === "watch" && el("hazard-toggle")?.checked;
   const visibility = showHazards ? "visible" : "none";
@@ -220,6 +281,7 @@ function legendFor(view) {
         .map(([key, color]) => `<li><span class="status-dot" style="background:${color}"></span>${key.replace("-", " ")}</li>`)
         .join("")}
     </ul>
+    <p class="map-legend-note">3D blocks are illustrative markers — height encodes severity, not real building size.</p>
   `;
 }
 
@@ -343,7 +405,7 @@ function renderRecoverRight() {
     <div class="panel-block glass-panel">
       <h4>Crew allocation</h4>
       <div class="crew-control">
-        <input type="range" id="crew-count" min="1" max="5" step="1" value="${state.crewCount}" />
+        <input type="range" id="crew-count" min="1" max="5" step="1" value="${state.crewCount}" style="--fill:${((state.crewCount - 1) / 4) * 100}%" />
         <strong id="crew-count-label">${state.crewCount}</strong>
       </div>
     </div>
@@ -373,6 +435,7 @@ function renderRecoverRight() {
   el("crew-count").addEventListener("input", (e) => {
     state.crewCount = Number(e.target.value);
     el("crew-count-label").textContent = state.crewCount;
+    e.target.style.setProperty("--fill", `${((state.crewCount - 1) / 4) * 100}%`);
     recomputeRecovery();
     updateRecoverNumbers();
   });
