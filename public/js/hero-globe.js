@@ -13,11 +13,30 @@
     "(prefers-reduced-motion: reduce)"
   ).matches;
 
+  // Satellite imagery (no API key) for a genuine "Earth from space" look —
+  // the OSM vector basemap used elsewhere on the site reads as a flat,
+  // schematic map rather than a globe when it's the only thing on screen.
+  const SATELLITE_STYLE = {
+    version: 8,
+    sources: {
+      satellite: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+      },
+    },
+    layers: [{ id: "satellite", type: "raster", source: "satellite" }],
+  };
+
   let map;
   try {
     map = new maplibregl.Map({
       container,
-      style: "https://tiles.openfreemap.org/styles/liberty",
+      style: SATELLITE_STYLE,
       center: EUROPE_CENTER,
       zoom: reduceMotion ? ZOOM_IN : ZOOM_OUT,
       bearing: 0,
