@@ -18,7 +18,6 @@ const state = {
   view: "watch",
   selectedAssetId: null,
   crewCount: 3,
-  timeline: { plan: null, index: -1, playing: false, timer: null },
 };
 
 let map;
@@ -69,7 +68,6 @@ async function loadScenario(scenarioId) {
     state.hazards = hazards;
     state.securityEvents = securityEvents;
     state.selectedAssetId = null;
-    stopTimeline();
 
     setMapState("");
     el("freshness-indicator").textContent = isMockMode()
@@ -334,9 +332,13 @@ function renderRecoverRight() {
     </div>
     <div class="panel-block glass-panel">
       <h4>Crew allocation</h4>
-      <div class="crew-control">
-        <input type="range" id="crew-count" min="1" max="5" step="1" value="${state.crewCount}" />
-        <strong id="crew-count-label">${state.crewCount}</strong>
+      <div class="crew-control segmented-control" role="group" aria-label="Crew count" id="crew-count">
+        ${[1, 2, 3, 4, 5]
+          .map(
+            (n) =>
+              `<button type="button" data-crew-count="${n}" class="${n === state.crewCount ? "is-active" : ""}">${n}</button>`
+          )
+          .join("")}
       </div>
     </div>
     <div class="panel-block glass-panel">
@@ -348,58 +350,37 @@ function renderRecoverRight() {
           <p style="font-size:var(--text-caption); color:var(--text-tertiary);">${Math.round(cmp.baseline.totalPersonHoursLost).toLocaleString("en-GB")} person-hours lost</p>
         </div>
         <div class="strategy-card">
-          <h5>Optimised (${cmp.optimized.crewCount} crew${cmp.optimized.crewCount > 1 ? "s" : ""})</h5>
-          <div class="big-number">${cmp.optimized.totalRestorationHours}h</div>
-          <p style="font-size:var(--text-caption); color:var(--text-tertiary);">${Math.round(cmp.optimized.totalPersonHoursLost).toLocaleString("en-GB")} person-hours lost</p>
+          <h5 id="optimized-label">Optimised (${cmp.optimized.crewCount} crew${cmp.optimized.crewCount > 1 ? "s" : ""})</h5>
+          <div class="big-number" id="optimized-hours">${cmp.optimized.totalRestorationHours}h</div>
+          <p style="font-size:var(--text-caption); color:var(--text-tertiary);" id="optimized-hours-lost">${Math.round(cmp.optimized.totalPersonHoursLost).toLocaleString("en-GB")} person-hours lost</p>
         </div>
       </div>
-      <p style="margin-top:var(--space-3); font-size:var(--text-small); color:var(--accent-ice);">
+      <p style="margin-top:var(--space-3); font-size:var(--text-small); color:var(--accent-ice);" id="hours-saved">
         ${Math.round(cmp.personHoursSaved).toLocaleString("en-GB")} person-hours saved with the optimised plan.
       </p>
     </div>
-    <div class="panel-block glass-panel" style="flex:1; min-height:0;">
-      <div class="timeline-controls">
-        <h4 style="margin:0;">Restoration timeline</h4>
-        <button type="button" class="btn btn-secondary" id="timeline-play">${state.timeline.playing ? "Pause" : "Play"}</button>
-      </div>
-      <ul class="asset-list" id="timeline-list" style="margin-top:var(--space-3);">
-        ${cmp.optimized.timeline
-          .map(
-            (t, i) => `
-          <li>
-            <button type="button" class="${i === state.timeline.index ? "is-active-step" : ""}" data-timeline-index="${i}">
-              <span>${t.assetName} (crew ${t.crew})</span>
-              <span>${t.completionHour}h</span>
-            </button>
-          </li>`
-          )
-          .join("")}
-      </ul>
-    </div>
   `;
 
-  el("crew-count").addEventListener("input", (e) => {
-    state.crewCount = Number(e.target.value);
-    el("crew-count-label").textContent = state.crewCount;
-    recomputeRecovery();
-    renderRecoverRight();
-  });
-
-  el("timeline-play").addEventListener("click", toggleTimeline);
-
-  el("timeline-list")
-    .querySelectorAll("[data-timeline-index]")
+  el("crew-count")
+    .querySelectorAll("[data-crew-count]")
     .forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (state.timeline.playing) {
-          clearInterval(state.timeline.timer);
-          state.timeline.timer = null;
-          state.timeline.playing = false;
-        }
-        state.timeline.index = Number(btn.dataset.timelineIndex);
-        renderRecoverRight();
+        state.crewCount = Number(btn.dataset.crewCount);
+        el("crew-count")
+          .querySelectorAll("[data-crew-count]")
+          .forEach((b) => b.classList.toggle("is-active", b === btn));
+        recomputeRecovery();
+        updateRecoverNumbers();
       });
     });
+}
+
+function updateRecoverNumbers() {
+  const cmp = state._compare;
+  el("optimized-label").textContent = `Optimised (${cmp.optimized.crewCount} crew${cmp.optimized.crewCount > 1 ? "s" : ""})`;
+  el("optimized-hours").textContent = `${cmp.optimized.totalRestorationHours}h`;
+  el("optimized-hours-lost").textContent = `${Math.round(cmp.optimized.totalPersonHoursLost).toLocaleString("en-GB")} person-hours lost`;
+  el("hours-saved").textContent = `${Math.round(cmp.personHoursSaved).toLocaleString("en-GB")} person-hours saved with the optimised plan.`;
 }
 
 function renderRightPanel() {
@@ -438,36 +419,6 @@ function setView(view) {
   applyViewToMap();
   el("command-legend").innerHTML = legendFor(view);
   renderRightPanel();
-}
-
-// --- Timeline playback ---
-
-function stopTimeline() {
-  state.timeline.playing = false;
-  state.timeline.index = -1;
-  if (state.timeline.timer) clearInterval(state.timeline.timer);
-  state.timeline.timer = null;
-}
-
-function toggleTimeline() {
-  if (state.timeline.playing) {
-    state.timeline.playing = false;
-    clearInterval(state.timeline.timer);
-    state.timeline.timer = null;
-    renderRecoverRight();
-    return;
-  }
-
-  state.timeline.playing = true;
-  const steps = state._compare.optimized.timeline.length;
-  state.timeline.timer = setInterval(() => {
-    state.timeline.index += 1;
-    if (state.timeline.index >= steps) {
-      stopTimeline();
-    }
-    renderRecoverRight();
-  }, 900);
-  renderRecoverRight();
 }
 
 // --- Wiring ---

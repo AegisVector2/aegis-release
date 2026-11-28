@@ -179,10 +179,6 @@ body.command-body {
   background: var(--surface-glass);
 }
 
-.asset-list button.is-active-step {
-  border-color: var(--status-green);
-}
-
 /* Risk / telemetry / recovery lists */
 
 .kv-row {
@@ -231,16 +227,6 @@ body.command-body {
 
 /* Recover controls */
 
-.crew-control {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.crew-control input[type="range"] {
-  flex: 1;
-}
-
 .strategy-compare {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -265,12 +251,6 @@ body.command-body {
   font-family: var(--font-display);
   font-size: var(--text-h2);
   color: var(--accent-ice);
-}
-
-.timeline-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 /* Freshness / mock indicator bar */
