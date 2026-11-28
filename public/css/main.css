@@ -14,28 +14,15 @@ html {
   }
 }
 
-/* Sectioned, snap-scroll homepage: #main is the scrolling viewport, each
-   direct section is one "page" (native CSS snap — no JS scroll hijacking,
-   so trackpad/wheel on desktop and touch swipe on mobile both just work). */
+/* Sectioned homepage: the page scrolls the normal, single way (no nested
+   scroll container — that showed up as a second scrollbar). Sections are
+   just normal blocks in the document, each lightly asking the browser to
+   settle near its top edge when scrolling stops nearby. "proximity" (not
+   "mandatory") means wheel/trackpad/touch scrolling stays continuous —
+   nothing jumps or hard-stops mid-scroll. */
 
-.snap-container {
-  height: 100vh;
-  overflow-y: auto;
-  scroll-snap-type: y mandatory;
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .snap-container {
-    scroll-behavior: auto;
-  }
-}
-
-.snap-container > section {
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  min-height: 100vh;
+html {
+  scroll-snap-type: y proximity;
 }
 
 body {
@@ -89,6 +76,7 @@ a {
 section {
   position: relative;
   padding: var(--space-8) 0;
+  scroll-snap-align: start;
 }
 
 @media (max-width: 1024px) {
@@ -144,6 +132,17 @@ section {
   height: 100%;
   object-fit: cover;
   object-position: center 35%;
+  /* Slightly oversized + transform-driven by hero-globe.js on scroll — the
+     extra scale here is overscan room so the pan never reveals an edge. */
+  transform: scale(1.12);
+  transform-origin: center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-media img {
+    transform: none;
+  }
 }
 
 .hero-media::after {

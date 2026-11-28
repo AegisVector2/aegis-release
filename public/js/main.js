@@ -2,16 +2,13 @@
   const nav = document.querySelector(".glass-nav");
   const navToggle = document.querySelector(".nav-toggle");
   const navMobilePanel = document.querySelector(".nav-mobile-panel");
-  const scrollContainer = document.querySelector("#main.snap-container") ?? window;
 
   if (nav) {
-    const scrollTopOf = () =>
-      scrollContainer === window ? window.scrollY : scrollContainer.scrollTop;
     const onScroll = () => {
-      nav.classList.toggle("is-scrolled", scrollTopOf() > 24);
+      nav.classList.toggle("is-scrolled", window.scrollY > 24);
     };
     onScroll();
-    scrollContainer.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
   }
 
   if (navToggle && navMobilePanel) {
@@ -33,7 +30,6 @@
   ).matches;
 
   const revealTargets = document.querySelectorAll("[data-reveal]");
-  const observerRoot = scrollContainer === window ? null : scrollContainer;
 
   if (prefersReducedMotion || !("IntersectionObserver" in window)) {
     revealTargets.forEach((el) => el.classList.add("is-visible"));
@@ -50,7 +46,7 @@
           }
         });
       },
-      { root: observerRoot, threshold: 0.15, rootMargin: "0px 0px -40px 0px" }
+      { threshold: 0.15, rootMargin: "0px 0px -40px 0px" }
     );
 
     revealTargets.forEach((el) => observer.observe(el));

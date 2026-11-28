@@ -1,8 +1,8 @@
 (() => {
-  const container = document.getElementById("main");
-  if (!container || !container.classList.contains("snap-container")) return;
+  const main = document.getElementById("main");
+  if (!main) return;
 
-  const sections = Array.from(container.querySelectorAll(":scope > section"));
+  const sections = Array.from(main.querySelectorAll(":scope > section"));
   const navLinks = Array.from(
     document.querySelectorAll('.nav-links a[href^="#"], .nav-mobile-panel a[href^="#"]')
   );
@@ -21,13 +21,13 @@
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
         if (visible?.target.id) setActiveSection(visible.target.id);
       },
-      { root: container, threshold: [0.5, 0.75] }
+      { threshold: [0.5, 0.75] }
     );
     sections.forEach((s) => s.id && observer.observe(s));
   }
 
   function currentIndex() {
-    const scrollPos = container.scrollTop + container.clientHeight / 2;
+    const scrollPos = window.scrollY + window.innerHeight / 2;
     let idx = 0;
     sections.forEach((s, i) => {
       if (s.offsetTop <= scrollPos) idx = i;
@@ -47,12 +47,14 @@
       el.tagName === "SELECT" ||
       el.isContentEditable);
 
+  // Keyboard paging is an optional aid, not the primary navigation model —
+  // wheel/trackpad/touch scroll stays completely natural (no hijacking).
   window.addEventListener("keydown", (e) => {
     if (isTypingTarget(document.activeElement)) return;
-    if (e.key === "ArrowDown" || e.key === "PageDown") {
+    if (e.key === "PageDown") {
       e.preventDefault();
       goToIndex(currentIndex() + 1);
-    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+    } else if (e.key === "PageUp") {
       e.preventDefault();
       goToIndex(currentIndex() - 1);
     }
