@@ -519,3 +519,35 @@ citirea jurnalului. Metoda get_events() returneaza copii in ordinea inregistrari
 GET /api/trust/events returneaza {"events": [...]}. Datele sunt locale procesului
 si se pierd la repornire. Cererile respinse de FastAPI inainte de verificarea
 telemetriei nu ajung in jurnal.
+27. Frontend Integration Follow-ups
+
+Am adaugat originile locale http://localhost:8787 si http://127.0.0.1:8787
+in configuratia CORS. Originile existente sunt pastrate. Domeniul workers.dev
+ramane autorizat doar pentru originea deja configurata.
+
+Simulatorul scripts/simulate_telemetry.py citeste inventarul din GET /api/scenario
+si trimite prin HTTP cate un mesaj semnat pentru fiecare antena cu cheie
+configurata, folosind starea din scenariu si un nonce unic. Simulatorul retransmite
+un mesaj acceptat pentru a verifica detectarea replay si trimite separat mesaje
+pentru verificarea respingerii unei semnaturi invalide si a unui timestamp expirat.
+
+Configurati in AEGIS_TRUST_KEYS un obiect JSON care asociaza ID-urile antenelor
+cu aceleasi chei text folosite de server. AEGIS_API_URL este optional si are
+valoarea implicita http://127.0.0.1:8000.
+
+Comanda de executat din directorul backend:
+python -m scripts.simulate_telemetry
+
+Simulatorul afiseaza rezultatele verificarilor si returneaza codul 1 in caz de
+eroare de configurare, eroare HTTP sau rezultat neasteptat. Cheile nu sunt afisate.
+Mesajele acceptate actualizeaza starea Trust prin API, iar verificarile sunt
+inregistrate de server. Simulatorul nu scrie direct in scenariu sau in jurnal.
+
+GET /api/trust/events pastreaza campurile tower_id, timestamp (secunde Unix),
+accepted si reason.
+
+Testele automate verifica originile CORS si executa simulatorul prin
+httpx.MockTransport, fara un server extern.
+
+Suita completa a trecut in mediul virtual existent: 69 de teste. Starlette
+a emis un avertisment de deprecere pentru utilizarea httpx cu TestClient.

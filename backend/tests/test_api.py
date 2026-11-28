@@ -220,9 +220,12 @@ def test_invalid_telemetry(client):
 
 
 # Verificam comunicarea cu Frontend
-def test_cors(client):
-
-    origine = "https://aegis.bogdan-gabriel-mogos.workers.dev"
+@pytest.mark.parametrize("origine", [
+    "https://aegis.bogdan-gabriel-mogos.workers.dev",
+    "http://localhost:8787",
+    "http://127.0.0.1:8787"
+])
+def test_cors(client, origine):
 
     raspuns = client.options(
         "/api/scenario",
