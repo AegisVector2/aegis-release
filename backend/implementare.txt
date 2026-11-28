@@ -1266,3 +1266,166 @@ galati independent-v1      73  114031/56141/56638  580/589/588  3.37  4.37
 galati watch_correlated-v1 73  116739/62296/63778  585/603/603  3.61  4.64
 grecia independent-v1      325 461550/62230/65602  14032/14097/14099 23.52 26.67
 grecia watch_correlated-v1 325 468522/65233/68605  14087/14247/14249 24.43 27.84
+
+35. Phase III.7.2 - Deployment Preparation
+
+Dependinte si instalare
+
+Foloseste Python 3.12. requirements.txt fixeaza dependintele directe de
+runtime: FastAPI 0.165.0, Uvicorn 0.54.0, Pydantic 2.14.4 si Shapely 2.2.0.
+requirements-dev.txt include requirements.txt si adauga pytest 9.2.0 si
+httpx 0.29.0. httpx ramane necesar pentru simulatorul Trust. Avertismentul
+Starlette despre folosirea httpx cu TestClient este cunoscut.
+NumPy poate fi instalat tranzitiv de Shapely. pandas, networkx si geopandas
+nu sunt necesare. Dependintele tranzitive si digestul imaginii de baza
+nu sunt fixate complet. Instalarea poate rezolva alte versiuni tranzitive
+si nu este complet reproductibila.
+
+Hosting Python, din directorul backend/:
+
+    python -m pip install --no-cache-dir -r requirements.txt
+    python -m pip check
+    AEGIS_ENV=production python -m uvicorn main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1
+
+Instalare de verificare intr-un mediu separat, din backend/:
+
+    director_test=$(mktemp -d)
+    python3.12 -m venv "$director_test/venv"
+    "$director_test/venv/bin/python" -m pip install -r requirements-dev.txt
+    "$director_test/venv/bin/python" -m pip check
+    env -u AEGIS_ENV -u AEGIS_TRUST_KEYS -u AEGIS_TRUST_ACCESS_TOKEN \
+        "$director_test/venv/bin/python" -B -m pytest -p no:cacheprovider -q
+
+Configuratie si Trust
+
+PORT este portul furnizat de platforma. Comanda de start foloseste 8000
+cand PORT lipseste sau este gol. AEGIS_ENV accepta development si production,
+iar implicit este development. Orice alta valoare opreste pornirea.
+AEGIS_TRUST_KEYS este un obiect JSON optional, cu ID-uri text nevide si
+chei text nevide. Configuratia implicita este {}. Valorile invalide opresc
+pornirea cu un mesaj generic care identifica variabila. Injecteaza secretele
+folosind configuratia securizata a platformei de hosting.
+
+In development, rutele Trust raman accesibile conform contractului existent.
+In production, toate rutele /api/trust/* necesita Authorization: Bearer cu
+valoarea AEGIS_TRUST_ACCESS_TOKEN. Tokenul se compara in timp constant.
+Cand tokenul lipseste sau este gol, Watch si Recover functioneaza, iar
+rutele Trust refuza accesul. Refuzul returneaza 401 cu detail Unauthorized
+si WWW-Authenticate: Bearer. Telemetria autorizata trece in continuare prin
+HMAC-SHA256 si verificarile existente de timestamp si nonce. Un mesaj de
+telemetrie valid ca schema, dar respins de Trust, pastreaza raspunsul HTTP 200
+cu accepted=false si reason. AEGIS_API_URL ramane configuratia optionala a
+simulatorului. Foloseste simulatorul existent cu un backend development.
+
+Foloseste o instanta si un worker. Starea Trust, nonce-urile si jurnalul
+se afla in memoria procesului si se pierd la restart. Continuitatea intre
+restarturi sau replici ar necesita persistenta atomica. Pastreaza tokenul
+si cheile in afara codului, frontendului, imaginii, documentatiei interactive
+si logurilor. Foloseste HTTPS la ingress. Un proxy care injecteaza tokenul
+pentru orice utilizator lasa rutele accesibile acelui public. Pentru Trust
+prin Cloudflare Worker, autentifica si autorizeaza utilizatorul in Worker
+inainte de a adauga tokenul secret la cererea catre backend.
+
+Limite HTTP, Telemetry si Recover
+
+Aplicatia masoara corpul HTTP in flux, inainte de parsarea JSON, cu limita
+inclusiva de 16384 octeti. Un corp mai mare primeste 413 si raspuns JSON.
+Limita foloseste octetii livrati prin ASGI inclusiv in absenta unui
+Content-Length sau cand lungimea declarata difera de cea livrata. La nivel
+HTTP, serverul si ingress-ul aplica separat regulile de framing si trebuie
+sa respinga antetele ambigue. Ingress-ul trebuie sa limiteze si timpul de
+citire a cererii, conexiunile si traficul simultan.
+
+tower_id, nonce si signature accepta maximum 128 de caractere fiecare.
+Limita acopera ID-urile presetului, nonce-ul UUID hex de 32 de caractere
+din simulator si HMAC-SHA256 hex de 64 de caractere. Simulatorul trimite
+si valoarea text invalid pentru proba de semnatura negativa. Campul
+signature ramane text, cu formatul valid verificat de motorul HMAC.
+Serializarea canonica a mesajului ramane aceeasi.
+
+Pentru Regional Recover, simulation_horizon explicit accepta valori finite
+strict pozitive de cel mult 720 ore. Valorile peste plafon ori sub durata
+necesara returneaza 422. null sau campul omis selecteaza orizontul automat.
+Limita acopera toate seed-urile si ambele profiluri ale presetului curent.
+Cota este round-half-up, calculata ca (n * procent + 50) // 100. Pentru
+Galati, 45 celule dau 14 defecte si 1 defect inaccesibil. Pentru Grecia,
+255 celule dau 77 defecte si 8 defecte inaccesibile. Un nod eligibil
+necesita cel mult 3 ore de baza plus trei suplimente de cel mult 2 ore,
+deci 9 ore. Profilul corelat permuta suplimentele existente in aceleasi
+intervale. Durata eligibila totala este cel mult 13 * 9 = 117 ore pentru
+Galati si 69 * 9 = 621 ore pentru Grecia. Orizontul automat este maximul
+dintre 48 si durata eligibila, deci este acoperit si el de plafon.
+
+Docker
+
+Din directorul backend/, foloseste acest director drept context:
+
+    docker build -t aegis-backend:iii-7-2 .
+    docker run --rm --detach --name aegis-backend-smoke \
+        -p 127.0.0.1:8000:8000 --env PORT=8000 aegis-backend:iii-7-2
+    docker exec aegis-backend-smoke id -u
+    docker image inspect aegis-backend:iii-7-2 --format '{{.Size}}'
+    docker stats --no-stream aegis-backend-smoke
+    curl -fsS http://127.0.0.1:8000/api/health
+    docker stop aegis-backend-smoke
+
+UID-ul asteptat este 10001. Imaginea porneste in production. Pentru o
+verificare Trust autorizata, exporta secrete temporare in shell printr-un
+mecanism local securizat si paseaza-le doar la rulare:
+
+    docker run --rm --detach --name aegis-backend-smoke \
+        -p 127.0.0.1:8000:8000 --env PORT=8000 \
+        --env AEGIS_TRUST_KEYS --env AEGIS_TRUST_ACCESS_TOKEN aegis-backend:iii-7-2
+    curl -fsS -H "Authorization: Bearer $AEGIS_TRUST_ACCESS_TOKEN" \
+        http://127.0.0.1:8000/api/trust/events
+    docker stop aegis-backend-smoke
+
+Imaginea include intregul data/, inclusiv sursa Flood v2 comuna ambelor
+regiuni. Pastreaza datele read-only pe durata unui deployment. Verifica
+GET /api/health ca health check. Lifespan-ul valideaza artefactele inainte
+ca serverul sa serveasca trafic.
+
+Smoke tests si limite initiale la ingress
+
+Cu serverul pornit local sau in container:
+
+    baza=http://127.0.0.1:8000
+    curl -fsS "$baza/api/health"
+    curl -fsS "$baza/api/regions"
+    for regiune in galati grecia; do
+        url="$baza/api/regions/$regiune"
+        curl -fsS "$url/manifest"
+        curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' "$url/layers/flood_extent"
+        curl -fsS "$url/watch/summary"
+        curl -fsS -H 'Content-Type: application/json' -d '{}' "$url/recover/compare"
+    done
+    curl -sS -o /dev/null -w '%{http_code}\n' "$baza/api/trust/events"
+
+Asteapta 200 la health, regiuni, manifest, strat, Watch si Recover, plus
+application/geo+json la strat. Asteapta 401 la Trust in production fara
+autorizare. Testeaza si accesul cu un token temporar si ingestia cu un
+mesaj semnat corect. Opreste procesul sau containerul la final.
+
+Politica initiala propusa pentru ingress: 30 POST Regional Recover/minut
+per client, 60 POST Trust/minut per client, 120 cereri/minut per client
+in total, 4 cereri simultane per client si 16 simultane per instanta.
+Acestea sunt valori de pornire, fara masuratori dintr-un load test. Alege
+identitatea clientului la marginea de incredere si ajusteaza limitele in
+staging. Aplica aceleasi limite la accesul direct la origin sau restrictioneaza
+origin-ul astfel incat numai ingress-ul autorizat sa-l poata apela.
+Aplicatia implementeaza limita corpului. Rate limiting-ul si limitele
+de concurenta necesita configurare activa la hosting sau ingress.
+
+Frontend
+
+Pastreaza cele 18 rute si metodele existente. Obtine ID-ul regiunii din
+GET /api/regions, foloseste manifestul si catalogul de straturi si trateaza
+GeoJSON ca application/geo+json. Foloseste rezumatul si inventarul Watch pe
+regiunea selectata. Pentru Recover, trimite POST cu application/json.
+Foloseste null pentru calcul automat si limiteaza orizontul explicit la
+720 ore. Marcheaza simularile ca sintetice. Gestioneaza detail ca sir sau
+lista, codurile 401, 404, 413, 422, 500 si 503, precum si raspunsurile proxy
+non-JSON. Configureaza deadline-uri la proxy si browser si evita retry-ul
+automat pentru POST. La acces cross-origin, permite numai originea
+configurata in CORS. CORS controleaza accesul browserului la raspunsuri
+cross-origin. Autorizarea Trust se aplica separat.

@@ -66,11 +66,11 @@ class Hazard(BaseModel):
 
 # Mesaj de telemetrie
 class Telemetry(BaseModel):
-    tower_id: str
+    tower_id: str = Field(max_length=128)
     status: Literal["operational", "damaged", "offline"]
     timestamp: int = Field(ge=0)
-    nonce: str = Field(min_length=1)
-    signature: str = Field(min_length=1)
+    nonce: str = Field(min_length=1, max_length=128)
+    signature: str = Field(min_length=1, max_length=128)
 
 
 # Evaluarea expunerii unei antene la inundatii
@@ -200,8 +200,8 @@ class RegionalRecoveryRequest(BaseModel):
     seed: int = Field(default=42, strict=True, ge=0, le=2**32 - 1)
     profile: RegionalRecoveryProfile = "watch_correlated-v1"
     simulation_horizon: float | None = Field(
-        default=None, strict=True, gt=0, allow_inf_nan=False,
-        description="Hours. Null selects the automatic horizon.",
+        default=None, strict=True, gt=0, le=720, allow_inf_nan=False,
+        description="Hours, up to 720. Null selects the automatic horizon.",
     )
 
 

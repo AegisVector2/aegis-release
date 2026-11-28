@@ -2,16 +2,19 @@
 import os
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from hmac import compare_digest
 from math import isfinite
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from fastapi.routing import APIRoute
 
 from models import (
     RegionalRecoveryComparison,
@@ -61,6 +64,116 @@ from services.watch import (
 from services.trust import TrustService
 
 
+_ORIGINI_CORS = (
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8787",
+    "http://127.0.0.1:8787",
+    "https://aegis.bogdan-gabriel-mogos.workers.dev",
+)
+
+
+def _incarca_configuratia():
+    mediu = os.getenv("AEGIS_ENV", "development")
+    if mediu not in {"development", "production"}:
+        raise RuntimeError("AEGIS_ENV must be development or production")
+
+    mesaj_chei = "AEGIS_TRUST_KEYS must be a JSON object with non-empty text IDs and keys"
+    try:
+        chei_configurate = json.loads(os.getenv("AEGIS_TRUST_KEYS", "{}"))
+        if not isinstance(chei_configurate, dict):
+            raise ValueError
+        chei = {}
+        for identificator, cheie in chei_configurate.items():
+            if not identificator.strip() or not isinstance(cheie, str) or not cheie.strip():
+                raise ValueError
+            identificator.encode("utf-8")
+            chei[identificator] = cheie.encode("utf-8")
+    except (ValueError, RecursionError):
+        raise RuntimeError(mesaj_chei) from None
+
+    token = os.getenv("AEGIS_TRUST_ACCESS_TOKEN") or None
+    if mediu == "production" and token is not None:
+        if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
+            raise RuntimeError("AEGIS_TRUST_ACCESS_TOKEN must use valid Bearer token characters")
+    return mediu, chei, token
+
+
+mediu_aplicatie, chei_trust, token_acces_trust = _incarca_configuratia()
+trust = TrustService(chei_trust)
+
+
+class RequestBodyLimitMiddleware:
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        # Masuram octetii primiti chiar daca lipseste Content-Length.
+        corp = bytearray()
+        while True:
+            mesaj = await receive()
+            if mesaj["type"] == "http.disconnect":
+                return
+            fragment = mesaj.get("body", b"")
+            if len(corp) + len(fragment) > self.max_bytes:
+                # Pastram CORS pentru raspunsul emis inaintea middleware-ului CORS.
+                origine = next(
+                    (valoare.decode("latin-1") for nume, valoare in scope["headers"] if nume == b"origin"),
+                    None,
+                )
+                antete = {}
+                if origine in _ORIGINI_CORS:
+                    antete = {"Access-Control-Allow-Origin": origine, "Vary": "Origin"}
+                raspuns = JSONResponse(
+                    status_code=413, content={"detail": "Request body too large"}, headers=antete,
+                )
+                await raspuns(scope, receive, send)
+                return
+            corp.extend(fragment)
+            if not mesaj.get("more_body", False):
+                break
+
+        async def primeste_corp():
+            nonlocal corp
+            if corp is None:
+                return await receive()
+            mesaj = {"type": "http.request", "body": bytes(corp), "more_body": False}
+            corp = None
+            return mesaj
+
+        await self.app(scope, primeste_corp, send)
+
+
+class TrustRoute(APIRoute):
+    def get_route_handler(self):
+        raspunde = super().get_route_handler()
+
+        async def verifica_accesul(cerere: Request):
+            if mediu_aplicatie == "production":
+                antete = cerere.headers.getlist("authorization")
+                parti = antete[0].split() if len(antete) == 1 else []
+                if (
+                    token_acces_trust is None
+                    or len(parti) != 2
+                    or parti[0].lower() != "bearer"
+                    or not compare_digest(parti[1].encode("utf-8"), token_acces_trust.encode("utf-8"))
+                ):
+                    raise HTTPException(
+                        status_code=401,
+                        detail="Unauthorized",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+            return await raspunde(cerere)
+
+        return verifica_accesul
+
+
 @asynccontextmanager
 async def lifespan(aplicatie: FastAPI):
     # Oprim pornirea daca datele regionale nu trec validarea.
@@ -80,33 +193,12 @@ app = FastAPI(
 # Permitem comunicarea cu Frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:8787",
-        "http://127.0.0.1:8787",
-        "https://aegis.bogdan-gabriel-mogos.workers.dev"
-    ],
+    allow_origins=_ORIGINI_CORS,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["*"]
 )
-
-
-# Incarcam cheile Trust din variabilele de mediu
-chei_configurate = json.loads(
-    os.getenv("AEGIS_TRUST_KEYS", "{}")
-)
-
-chei = {}
-
-for id_antena, cheie in chei_configurate.items():
-    chei[id_antena] = cheie.encode("utf-8")
-
-
-# Initializam serviciul Trust
-trust = TrustService(chei)
+app.add_middleware(RequestBodyLimitMiddleware, max_bytes=16384)
 
 
 # Informatii despre proiect
@@ -422,9 +514,11 @@ def get_recovery_comparison():
 
 # TRUST
 
+router_trust = APIRouter(route_class=TrustRoute)
+
 
 # Verificam mesajele de telemetrie
-@app.post("/api/trust/telemetry")
+@router_trust.post("/api/trust/telemetry")
 def receive_telemetry(telemetrie: Telemetry):
 
     rezultat = trust.verify_telemetry(telemetrie)
@@ -433,7 +527,7 @@ def receive_telemetry(telemetrie: Telemetry):
 
 
 # Returnam ultima stare verificata
-@app.get("/api/trust/state/{tower_id}")
+@router_trust.get("/api/trust/state/{tower_id}")
 def get_verified_state(tower_id: str):
 
     stare = trust.get_last_verified_state(tower_id)
@@ -447,7 +541,10 @@ def get_verified_state(tower_id: str):
     return stare
 
 # Returnam jurnalul verificarilor de telemetrie
-@app.get("/api/trust/events")
+@router_trust.get("/api/trust/events")
 def get_trust_events():
 
     return {"events": trust.get_events()}
+
+
+app.include_router(router_trust)
