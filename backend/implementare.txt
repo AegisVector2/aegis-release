@@ -888,3 +888,233 @@ Marcati legaturile energetice drept estimari, cu acoperirea exportului.
 Nu insumati estimarile de populatie din why sau pop_1km_est. Serviciul
 nu ruleaza inferenta ML, nu estimeaza populatia afectata si nu furnizeaza
 telemetrie, planuri de reparatii sau conexiuni energetice confirmate.
+
+
+33. Phase III.6.2 - Regional Recover Engine
+===========================================
+
+Structuri si functii publice
+
+- RegionalSnapshot si RegionalCell pastreaza ID-ul canonic Watch, pozitia,
+  cele trei semnale folosite, arhiva, manifestul sursa si data evenimentului.
+  load_regional_snapshot(region) citeste numai celulele OpenCelliD.
+  Coordonatele sunt centroizi exportati. Accesul, expunerea la inundatie
+  si riscul energetic sunt estimari din export.
+- build_regional_scenario(snapshot, profile, seed) produce SimulationTruth
+  cu amprenta intrarilor, parametri, originea grilei, SyntheticNode,
+  SyntheticZone si servicii sintetice optionale (SyntheticService).
+  Starea initiala, accesul efectiv, duratele, acoperirea si populatia
+  au provenienta sintetica. Starea operationala reala, acoperirea RF,
+  alimentarea confirmata si populatia afectata reala sunt necunoscute.
+- watch_signal_classes(snapshot) produce clasele folosite in potrivire
+  si estimare. PlanningView contine PlanningJob cu ID si durata estimata
+  sau None, plus starea initiala observabila si graful pentru B si C.
+  build_planning_view(truth, snapshot, strategy) proiecteaza vederea.
+  plan_recovery(view) ordoneaza lucrarile. Nu primeste SimulationTruth
+  sau duratele efective. A primeste numai ID-urile eligibile.
+- evaluate_regional_scenario(truth, snapshot, horizon_hours=None)
+  evalueaza un scenariu intern, inclusiv fixture-uri cu servicii.
+  compare_regional_recovery(snapshot, profile, seed, horizon_hours=None)
+  construieste o singura data scenariul si evalueaza toate strategiile.
+  Structurile sunt dataclasses inghetate, cu colectii imutabile.
+  Contractul rezultatului este intern. API-ul regional Recover va fi o
+  etapa separata.
+
+Parametri si grila
+
+- Grila este equirectangulara locala, in metri, centrata in media
+  coordonatelor canonice. Raza Pamantului folosita este 6371008,8 m.
+  Celulele patrate de 1000 m sunt semi-deschise, cu ID din indicii
+  intregi. Un centru este acoperit daca distanta plana pana la
+  celula OpenCelliD este de cel mult 2000 m.
+- Se pastreaza zonele cu cel putin un acoperitor in reteaua complet
+  functionala. Se aloca exact 50000 de persoane sintetice prin cat
+  si rest, cu restul distribuit dupa rang SHA-256. Populatia unei zone
+  se numara o singura data chiar daca mai multe noduri o acopera.
+  pop_1km_est este exclus. ID-urile colocate raman distincte.
+- Cotele sunt 30% din noduri defecte si 10% dintre defecte inaccesibile.
+  Pentru n candidati si procent p, cota este (n*p+50)//100, cu
+  jumatatile in sus. Rezulta 14 defecte si 1 blocat in Galati, respectiv
+  77 defecte si 8 blocate in Grecia. Selectia ia primele ID-uri dupa
+  rang hash folosind componente separate pentru defectare si acces.
+- Baza se extrage discret din {1,2,3} ore. Suplimentele de acces,
+  mediu si energie se extrag fiecare din {0,1,2} ore. Fiecare extragere
+  are o componenta distincta si foloseste valoarea SHA-256 modulo 3
+  ca indice pentru distributia discreta uniforma a presetului.
+  Durata efectiva este suma celor patru componente.
+- Resursele presetului sunt o echipa secventiala, fara deplasare si
+  fara servicii critice. Seed-ul implicit demonstrativ este 42.
+  Toti parametrii sunt ipoteze experimentale.
+
+Profiluri si reproductibilitate
+
+independent-v1 aloca duratele fara semnalele Watch.
+watch_correlated-v1 porneste de la exact aceleasi defectari, acces,
+zone, populatie si durate extrase. Pentru fiecare supliment, in ordinea
+acces, mediu, energie, grupeaza lucrarile eligibile cu semnal valid dupa
+suma celorlalte trei componente. In fiecare grupa alege prin hash
+50% dintre lucrari, cu aceeasi rotunjire a cotei. Sorteaza valorile
+suplimentului selectat in ordine crescatoare si le atribuie lucrarilor
+selectate in ordine crescatoare a clasei semnalului. Egalitatile de
+clasa se rezolva printr-un rang hash separat, apoi prin ID. Valorile
+ramase si lucrarile fara semnal valid pastreaza suplimentul acelui pas.
+Fiecare pas este o permutare a suplimentului in grupe cu rest constant,
+deci pastreaza exact atat multimea cu multiplicitate a fiecarui
+supliment, cat si pe cea a duratelor totale pentru acelasi seed.
+Baza, defectarile si restrictiile de acces raman identice intre profiluri.
+
+Clasele de acces sunt Passable/Degraded/Isolated, in aceasta ordine.
+Unconnected si valorile absente sau necunoscute nu au clasa. Pentru
+mediu si energie se sorteaza separat toate celulele regiunii cu valori
+prezente dupa (valoare, asset_id). Clasa este 3*indice//numar_prezente,
+cu indice de la zero. risk_score, risk_tier, flooded_observed si
+crew_isolated nu decid starea operationala sau accesul efectiv.
+
+Extragerea depinde de versiunea builderului, seed, regiune, componenta
+si ID. SHA-256 functioneaza peste JSON canonic UTF-8. scenario_id
+include versiunea, profilul, seed-ul, parametrii si amprenta continutului
+relevant normalizat (regiune, arhiva, manifest sursa, data, ID-uri,
+coordonate si semnalele Watch). Ordinea de livrare a celulelor nu schimba
+rezultatul. Seed-ul si datele sunt suficiente impreuna cu versiunea
+implementarii pentru a reproduce scenariul.
+
+Planificare si evaluare
+
+A sorteaza asset_id crescator. B si C maximizeaza lexicografic
+(P/d, S/d, P, S), apoi aleg ID-ul minim. P este populatia zonelor inca
+deconectate care s-ar reconecta dupa lucrare, iar S este suma prioritatilor
+serviciilor din aceleasi zone. Dupa fiecare alegere, zonele restaurate
+sunt scoase din calculul beneficiului marginal. La d=0 beneficiul
+pozitiv are prioritate infinita, iar beneficiul zero punctaj zero.
+
+B foloseste 2 h baza + 1 h pentru fiecare supliment = 5 h.
+Pentru fiecare semnal, C inlocuieste media marginala a suplimentului
+cu tabelul fix {0:0,5 h, 1:1 h, 2:1,5 h}. Tabelul este media ponderata
+in mod egal intre media marginala de 1 h si ancorele sintetice
+{0,1,2} h ale celor trei clase. Semnalul absent pastreaza 1 h
+pentru componenta lui. Aceeasi regula C este aplicata in ambele
+profiluri, fara ajustare la duratele sau scorurile experimentului.
+Tabelul este o euristica de efort, nu o estimare calibrata pe teren.
+
+Se valideaza ca fiecare ordine este o permutare a lucrarilor eligibile.
+simulate_recovery primeste aceleasi date efective, servicii si orizont
+pentru toate cele trei ordine. Orizontul implicit este max(48 h,
+suma duratelor eligibile). Un orizont explicit insuficient este respins
+cu toleranta numerica de 1e-12 fata de suma. Persoanele, serviciile si
+prioritatea pierdute se integreaza intre evenimente si pana la orizont.
+simulated_asset_hours_unavailable este suma timpilor de finalizare
+pentru defectele reparate si cate un orizont intreg pentru fiecare
+defect ramas. Diferentele sunt referinta minus strategie, cu semn.
+Procentul este indisponibil daca referinta este zero.
+
+Experiment fix cu toate seed-urile 0-9 si 42
+
+A = Conventional, B = Network-optimized, C = Space-enabled.
+P = persoane-ore pierdute. N = ore-nod de indisponibilitate.
+Coloanele fiecarei linii: seed P_A P_B P_C N_A N_B N_C.
+galati independent-v1
+0 184977 86977 87965 519 527 531
+1 203130 91363 92349 579 569 571
+2 147040 83737 83737 419 437 437
+3 387884 286104 290314 587 589 587
+4 222658 163385 164378 492 529 533
+5 203309 122939 122960 544 563 563
+6 142306 104753 103039 580 591 584
+7 140057 57117 58356 515 516 514
+8 313201 151275 154962 523 526 528
+9 174359 105705 120490 548 574 580
+42 114031 56141 56638 580 589 588
+galati watch_correlated-v1
+0 189411 79092 79833 535 513 516
+1 203374 98013 97520 575 571 570
+2 147040 83737 83737 419 437 437
+3 392567 293250 300908 585 606 608
+4 238912 163385 164378 516 537 541
+5 206512 119490 119514 549 561 561
+6 140085 105740 103533 575 596 587
+7 141781 55145 54910 521 511 507
+8 334634 175172 170230 548 552 549
+9 154167 98555 108659 520 548 551
+42 116739 62296 63778 585 603 603
+grecia independent-v1
+0 521032 58234 58234 14933 14830 14830
+1 176634 18134 18134 14923 14977 14977
+2 661045 338351 338958 13704 13692 13691
+3 382936 215534 215294 14497 14360 14358
+4 287593 27410 37736 15096 15105 15111
+5 404177 131792 133360 13784 14155 14160
+6 433096 78381 78381 14449 14449 14449
+7 284865 46041 46041 15259 15290 15290
+8 848678 111183 111183 14743 14766 14766
+9 366732 17295 18375 14884 14820 14928
+42 461550 62230 65602 14032 14097 14099
+grecia watch_correlated-v1
+0 515854 59674 59674 14754 14719 14719
+1 178074 15612 15612 14980 14930 14930
+2 644574 337268 336314 13516 13545 13537
+3 380053 213252 212652 14338 14123 14118
+4 294917 34133 36414 15398 15374 15375
+5 395763 132629 133357 13935 14406 14406
+6 430093 92325 92325 14375 14477 14477
+7 295923 47003 47003 15451 15434 15434
+8 823317 105537 105537 14543 14533 14533
+9 364572 14772 16572 14858 14762 14898
+42 468522 65233 68605 14087 14247 14249
+
+Statistici pereche complete
+
+Coloanele pentru fiecare strategie/referinta: media, mediana, minimul
+si maximul diferentei absolute; apoi aceleasi patru statistici pentru
+procentul fata de referinta; apoi castiguri, egalitati, pierderi si
+numarul de cazuri cu procent definit. Pozitiv inseamna pierderi reduse.
+galati independent-v1 P
+B/A 83950.55 80370.00 37553.00 161926.00 42.81 43.05 26.24 59.22 11 0 0 11
+C/A 81614.91 80349.00 39267.00 158239.00 41.69 43.05 25.15 58.33 11 0 0 11
+C/B -2335.64 -988.00 -14785.00 1714.00 -2.01 -1.08 -13.99 1.64 1 1 9 11
+galati independent-v1 N
+B/A -11.27 -9.00 -37.00 10.00 -2.22 -1.55 -7.52 1.73 1 0 10 11
+C/A -11.82 -8.00 -41.00 8.00 -2.34 -1.38 -8.33 1.38 2 1 8 11
+C/B -0.55 0.00 -6.00 7.00 -0.11 0.00 -1.05 1.18 4 2 5 11
+galati watch_correlated-v1 P
+B/A 84667.91 86636.00 34345.00 159462.00 42.56 43.05 24.52 61.11 11 0 0 11
+C/A 83474.73 86871.00 36552.00 164404.00 41.91 43.05 23.35 61.27 11 0 0 11
+C/B -1193.18 -24.00 -10104.00 4942.00 -1.00 -0.02 -10.25 2.82 4 1 6 11
+galati watch_correlated-v1 N
+B/A -9.73 -18.00 -28.00 22.00 -1.84 -3.08 -5.38 4.11 3 0 8 11
+C/A -9.27 -12.00 -31.00 19.00 -1.77 -2.19 -5.96 3.55 3 0 8 11
+C/B 0.45 0.00 -4.00 9.00 0.07 0.00 -0.74 1.51 4 3 4 11
+grecia independent-v1 P
+B/A 338523.00 322694.00 158500.00 737495.00 78.49 86.52 43.72 95.28 11 0 0 11
+C/A 337003.64 322087.00 158500.00 737495.00 78.03 85.79 43.78 94.99 11 0 0 11
+C/B -1519.36 0.00 -10326.00 240.00 -4.60 0.00 -37.67 0.11 1 5 5 11
+grecia independent-v1 N
+B/A -21.55 -9.00 -371.00 137.00 -0.16 -0.06 -2.69 0.95 4 1 6 11
+C/A -32.27 -23.00 -376.00 139.00 -0.23 -0.16 -2.73 0.96 3 1 7 11
+C/B -10.73 0.00 -108.00 2.00 -0.07 0.00 -0.73 0.01 2 5 4 11
+grecia watch_correlated-v1 P
+B/A 334020.36 307306.00 162462.00 717780.00 78.00 86.08 43.89 95.95 11 0 0 11
+C/A 333417.91 308260.00 162462.00 717780.00 77.83 85.36 44.05 95.45 11 0 0 11
+C/B -602.45 0.00 -3372.00 954.00 -2.18 0.00 -12.19 0.28 2 5 4 11
+grecia watch_correlated-v1 N
+B/A -28.64 17.00 -471.00 215.00 -0.22 0.11 -3.38 1.50 7 0 4 11
+C/A -40.09 10.00 -471.00 220.00 -0.29 0.07 -3.38 1.53 6 0 5 11
+C/B -11.45 0.00 -136.00 8.00 -0.08 0.00 -0.92 0.06 2 6 3 11
+toate toate P
+B/A 210290.45 160694.00 34345.00 737495.00 60.46 54.00 24.52 95.95 44 0 0 44
+C/A 208877.80 160481.00 36552.00 737495.00 59.86 53.49 23.35 95.45 44 0 0 44
+C/B -1412.66 -260.50 -14785.00 4942.00 -2.45 -0.10 -37.67 2.82 8 12 24 44
+toate toate N
+B/A -17.80 -9.00 -471.00 215.00 -1.11 -0.35 -7.52 4.11 15 1 28 44
+C/A -23.36 -12.00 -471.00 220.00 -1.16 -0.28 -8.33 3.55 14 2 28 44
+C/B -5.57 0.00 -136.00 9.00 -0.05 0.00 -1.05 1.51 12 16 16 44
+
+Limitari
+
+Rezultatele descriu noduri logice si cerere sintetica. Celulele
+OpenCelliD nu sunt catarge si nu au legaturi Cell-Mast in acest model.
+Grila nominala nu modeleaza propagarea RF, capacitatea, operatorii,
+backhaul-ul sau dependenta fizica a celulelor colocate. O echipa
+secventiala nu modeleaza trasee, tentative esuate sau acces dinamic.
+Corelarea partiala pe rang este impusa experimental si poate fi slaba
+in grupele mici. Semnalele pot schimba ordinea in ambele sensuri.
+Rezultatele nu demonstreaza superioritatea operationala a unei strategii.
