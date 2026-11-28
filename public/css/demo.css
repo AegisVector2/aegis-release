@@ -227,6 +227,41 @@ body.command-body {
 
 /* Recover controls */
 
+.crew-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.crew-control input[type="range"] {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-border-strong);
+  outline: none;
+}
+
+.crew-control input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-ice);
+  border: 2px solid var(--bg-midnight);
+  cursor: pointer;
+}
+
+.crew-control input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-ice);
+  border: 2px solid var(--bg-midnight);
+  cursor: pointer;
+}
+
 .strategy-compare {
   display: grid;
   grid-template-columns: 1fr 1fr;

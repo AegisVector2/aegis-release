@@ -141,6 +141,16 @@ function initMap() {
   });
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  if (typeof maplibregl.GlobeControl === "function") {
+    map.addControl(new maplibregl.GlobeControl(), "bottom-right");
+  }
+
+  map.on("style.load", () => {
+    // 3D globe projection (MapLibre >= 4.0) — fades to standard flat Mercator
+    // automatically as the user zooms in past city level, so the working
+    // Galați view stays exactly as readable as before.
+    map.setProjection({ type: "globe" });
+  });
 
   map.on("load", () => {
     map.addSource("command-assets", { type: "geojson", data: assetsToGeoJSON(state.assets) });
@@ -332,13 +342,9 @@ function renderRecoverRight() {
     </div>
     <div class="panel-block glass-panel">
       <h4>Crew allocation</h4>
-      <div class="crew-control segmented-control" role="group" aria-label="Crew count" id="crew-count">
-        ${[1, 2, 3, 4, 5]
-          .map(
-            (n) =>
-              `<button type="button" data-crew-count="${n}" class="${n === state.crewCount ? "is-active" : ""}">${n}</button>`
-          )
-          .join("")}
+      <div class="crew-control">
+        <input type="range" id="crew-count" min="1" max="5" step="1" value="${state.crewCount}" />
+        <strong id="crew-count-label">${state.crewCount}</strong>
       </div>
     </div>
     <div class="panel-block glass-panel">
@@ -361,18 +367,15 @@ function renderRecoverRight() {
     </div>
   `;
 
-  el("crew-count")
-    .querySelectorAll("[data-crew-count]")
-    .forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.crewCount = Number(btn.dataset.crewCount);
-        el("crew-count")
-          .querySelectorAll("[data-crew-count]")
-          .forEach((b) => b.classList.toggle("is-active", b === btn));
-        recomputeRecovery();
-        updateRecoverNumbers();
-      });
-    });
+  // Update numbers in place on "input" rather than re-rendering the whole
+  // panel — replacing the <input> node mid-drag breaks native slider
+  // dragging (the browser loses its pointer-capture on the old node).
+  el("crew-count").addEventListener("input", (e) => {
+    state.crewCount = Number(e.target.value);
+    el("crew-count-label").textContent = state.crewCount;
+    recomputeRecovery();
+    updateRecoverNumbers();
+  });
 }
 
 function updateRecoverNumbers() {
