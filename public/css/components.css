@@ -95,6 +95,32 @@
   cursor: pointer;
 }
 
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-glass-soft);
+  color: var(--text-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.theme-toggle .theme-icon-light {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-toggle .theme-icon-dark {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-toggle .theme-icon-light {
+  display: block;
+}
+
 .nav-mobile-panel {
   display: none;
   position: fixed;
@@ -185,6 +211,42 @@
 .btn-ghost:hover {
   color: var(--text-primary);
   border-color: var(--surface-border-strong);
+}
+
+/* Segmented control — shared pill-switch pattern used for tabs (marketing
+   site) and view/crew controls (Aegis Command). */
+
+.segmented-control {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass-soft);
+  border: 1px solid var(--surface-border);
+  flex-wrap: wrap;
+}
+
+.segmented-control button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 0.6em 1.4em;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.segmented-control button.is-active {
+  background: var(--accent-ice);
+  color: var(--text-on-accent);
+}
+
+.segmented-control button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Section headings */
@@ -418,8 +480,7 @@
 }
 
 @media (max-width: 640px) {
-  .nav-links,
-  .nav-cta {
+  .nav-links {
     display: none;
   }
 

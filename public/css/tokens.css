@@ -90,3 +90,36 @@
     --motion-slow: 0ms;
   }
 }
+
+/*
+  Light theme — marketing site only (set via [data-theme] on <html>,
+  controlled by js/theme.js). Aegis Command stays dark-only; it's an
+  operational dashboard, not a themed marketing surface.
+*/
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-deep: #f4f6fa;
+  --bg-midnight: #ffffff;
+  --bg-midnight-soft: #eef2f8;
+
+  --surface-glass: rgba(255, 255, 255, 0.6);
+  --surface-glass-soft: rgba(255, 255, 255, 0.4);
+  --surface-glass-strong: rgba(255, 255, 255, 0.82);
+  --surface-glass-fallback: #ffffff;
+  --surface-border: rgba(20, 30, 50, 0.1);
+  --surface-border-strong: rgba(20, 30, 50, 0.18);
+
+  --text-primary: #0c1524;
+  --text-secondary: rgba(12, 21, 36, 0.72);
+  --text-tertiary: rgba(12, 21, 36, 0.5);
+  --text-on-accent: #ffffff;
+
+  --accent-ice: #0a84c7;
+  --accent-ice-strong: #0a6fa6;
+  --accent-silver: #45505e;
+
+  --shadow-glass: 0 1px 1px rgba(255, 255, 255, 0.5) inset,
+    0 20px 50px rgba(20, 30, 50, 0.1);
+  --shadow-float: 0 12px 32px rgba(20, 30, 50, 0.12);
+}

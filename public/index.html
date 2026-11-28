@@ -12,6 +12,17 @@
     rel="icon"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a1220'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%237fd4ff' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%237fd4ff'/%3E%3C/svg%3E"
   />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("aegis-theme");
+        if (t !== "light" && t !== "dark") {
+          t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/css/tokens.css" />
   <link rel="stylesheet" href="/css/components.css" />
   <link rel="stylesheet" href="/css/main.css" />
@@ -35,10 +46,18 @@
       <li><a href="#platform">Platform</a></li>
       <li><a href="#technology">Technology</a></li>
       <li><a href="#solutions">Solutions</a></li>
-      <li><a href="#about">About</a></li>
+      <li><a href="/about/">About</a></li>
     </ul>
-    <div style="display:flex; align-items:center; gap: var(--space-3);">
-      <a class="btn btn-primary nav-cta" href="/demo/">Launch Demo</a>
+    <div style="display:flex; align-items:center; gap: var(--space-2);">
+      <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Toggle light/dark theme">
+        <svg class="theme-icon-dark" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+        </svg>
+        <svg class="theme-icon-light" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.6" />
+          <path d="M12 2.5v2.3M12 19.2v2.3M21.5 12h-2.3M4.8 12H2.5M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6M18.4 18.4l-1.6-1.6M7.2 7.2 5.6 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </button>
       <button class="nav-toggle" aria-label="Open menu" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
@@ -51,11 +70,10 @@
     <a href="#platform">Platform</a>
     <a href="#technology">Technology</a>
     <a href="#solutions">Solutions</a>
-    <a href="#about">About</a>
-    <a href="/demo/">Launch Demo</a>
+    <a href="/about/">About</a>
   </div>
 
-  <main id="main">
+  <main id="main" class="snap-container">
     <section class="hero" id="top">
       <div class="hero-media">
         <img
@@ -143,8 +161,14 @@
         <h2 class="section-heading">One continuous resilience lifecycle.</h2>
         <p class="section-sub">Before disruption → during disruption → recovery.</p>
 
-        <div class="platform-grid">
-          <article class="glass-panel platform-card" data-reveal>
+        <div class="tab-block" data-tabs>
+          <div class="tab-triggers segmented-control" role="tablist" aria-label="Platform capability">
+            <button type="button" class="is-active" role="tab" data-tab-trigger="watch">Aegis Watch</button>
+            <button type="button" role="tab" data-tab-trigger="trust">Aegis Trust</button>
+            <button type="button" role="tab" data-tab-trigger="recover">Aegis Recover</button>
+          </div>
+
+          <div class="glass-panel tab-panel platform-panel" role="tabpanel" data-tab-panel="watch">
             <span class="stage-label">Before disruption</span>
             <h3>Aegis Watch</h3>
             <p>
@@ -158,9 +182,9 @@
               <li>Historical ground-motion analysis</li>
               <li>Preventive inspection prioritisation</li>
             </ul>
-          </article>
+          </div>
 
-          <article class="glass-panel platform-card" data-reveal>
+          <div class="glass-panel tab-panel platform-panel" role="tabpanel" data-tab-panel="trust" hidden>
             <span class="stage-label">During disruption</span>
             <h3>Aegis Trust</h3>
             <p>
@@ -173,9 +197,9 @@
               <li>Replay protection &amp; timestamp validation</li>
               <li>Preservation of the last trusted operational state</li>
             </ul>
-          </article>
+          </div>
 
-          <article class="glass-panel platform-card" data-reveal>
+          <div class="glass-panel tab-panel platform-panel" role="tabpanel" data-tab-panel="recover" hidden>
             <span class="stage-label">Recovery</span>
             <h3>Aegis Recover</h3>
             <p>
@@ -188,7 +212,7 @@
               <li>Maintenance crew allocation</li>
               <li>Baseline vs. optimised restoration comparison</li>
             </ul>
-          </article>
+          </div>
         </div>
       </div>
     </section>
@@ -306,7 +330,7 @@
           and utilities.
         </p>
 
-        <div class="section-header-row" style="margin-top: var(--space-8);">
+        <div class="section-header-row" style="margin-top: var(--space-7);">
           <div>
             <p class="eyebrow">Pricing</p>
             <h2 class="section-heading">Plans built around how you deploy.</h2>
@@ -321,85 +345,57 @@
           </span>
         </div>
 
-        <div class="pricing-grid">
-          <article class="glass-panel pricing-card" data-reveal>
+        <div class="tab-block" data-tabs>
+          <div class="tab-triggers segmented-control" role="tablist" aria-label="Pricing tier">
+            <button type="button" role="tab" data-tab-trigger="pilot">Pilot</button>
+            <button type="button" class="is-active" role="tab" data-tab-trigger="professional">Professional</button>
+            <button type="button" role="tab" data-tab-trigger="enterprise">Enterprise</button>
+          </div>
+
+          <div class="glass-panel tab-panel pricing-panel" role="tabpanel" data-tab-panel="pilot" hidden>
+            <div class="pricing-info">
             <span class="pricing-tier-name">Pilot</span>
             <p class="pricing-tagline">Prove the model in one region.</p>
             <p class="pricing-price">€2,500<span class="pricing-period"> / month</span></p>
+          </div>
             <ul class="pricing-features">
               <li>Aegis Watch for up to 25 sites</li>
               <li>Monthly risk briefings</li>
               <li>Email support</li>
               <li>Single-region deployment</li>
             </ul>
-            <a class="btn btn-secondary" href="/demo/">Launch Demo</a>
-          </article>
+            <a class="btn btn-secondary" href="/about/#contact">Contact us</a>
+          </div>
 
-          <article class="glass-panel pricing-card is-highlighted" data-reveal>
+          <div class="glass-panel tab-panel pricing-panel" role="tabpanel" data-tab-panel="professional">
             <span class="pricing-highlight-tag">Most common</span>
+            <div class="pricing-info">
             <span class="pricing-tier-name">Professional</span>
             <p class="pricing-tagline">Scale across your network.</p>
             <p class="pricing-price">€9,500<span class="pricing-period"> / month</span></p>
+          </div>
             <ul class="pricing-features">
               <li>Aegis Watch, Trust &amp; Recover</li>
               <li>Unlimited sites, one country</li>
               <li>Priority support &amp; onboarding</li>
               <li>API access for integration</li>
             </ul>
-            <a class="btn btn-primary" href="/demo/">Launch Demo</a>
-          </article>
+            <a class="btn btn-primary" href="/about/#contact">Contact us</a>
+          </div>
 
-          <article class="glass-panel pricing-card" data-reveal>
+          <div class="glass-panel tab-panel pricing-panel" role="tabpanel" data-tab-panel="enterprise" hidden>
+            <div class="pricing-info">
             <span class="pricing-tier-name">Enterprise</span>
             <p class="pricing-tagline">Multi-country, multi-operator.</p>
             <p class="pricing-price">Custom</p>
+          </div>
             <ul class="pricing-features">
               <li>Dedicated integration team</li>
               <li>SLA-backed uptime commitments</li>
               <li>On-prem or private cloud option</li>
               <li>Dedicated account manager</li>
             </ul>
-            <a class="btn btn-secondary" href="/demo/">Launch Demo</a>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="about">
-      <div class="container">
-        <p class="eyebrow">About Aegis Vector</p>
-        <h2 class="section-heading">A six-department team, one product.</h2>
-        <p class="section-sub">
-          Aegis Vector — Network Resilience is being built for Challenge 2
-          (Space-enabled crisis response and civil resilience) at the 12th
-          CASSINI Hackathon, Bucharest, 27–29 November 2026. Team member
-          profiles will be added here as they're supplied.
-        </p>
-
-        <div class="dept-grid">
-          <div class="glass-panel dept-card" data-reveal>
-            <h4>PR</h4>
-            <p>Business strategy, branding, and jury presentation.</p>
-          </div>
-          <div class="glass-panel dept-card" data-reveal>
-            <h4>Backend</h4>
-            <p>APIs, data management, and application security.</p>
-          </div>
-          <div class="glass-panel dept-card" data-reveal>
-            <h4>Frontend</h4>
-            <p>Public website, visual identity, and command centre interface.</p>
-          </div>
-          <div class="glass-panel dept-card" data-reveal>
-            <h4>ML + Data Science</h4>
-            <p>Risk modelling, population impact, and recovery optimisation.</p>
-          </div>
-          <div class="glass-panel dept-card" data-reveal>
-            <h4>R&amp;D</h4>
-            <p>Copernicus research, dataset provenance, and scientific validation.</p>
-          </div>
-          <div class="glass-panel dept-card" data-reveal>
-            <h4>System Engineering</h4>
-            <p>Architecture, API contracts, Cloudflare infrastructure, and releases.</p>
+            <a class="btn btn-secondary" href="/about/#contact">Contact us</a>
           </div>
         </div>
       </div>
@@ -409,7 +405,7 @@
       <div class="container">
         <p class="eyebrow" style="justify-content:center;">Aegis Vector</p>
         <h2 data-reveal>The future is resilient.</h2>
-        <a class="btn btn-primary" href="/demo/" data-reveal>Experience Aegis Vector</a>
+        <a class="btn btn-primary" href="#solutions" data-reveal>See our plans</a>
         <p class="tagline">Predict. Protect. Reconnect.</p>
       </div>
     </section>
@@ -436,8 +432,8 @@
           <h5>Explore</h5>
           <ul>
             <li><a href="#technology">Technology</a></li>
-            <li><a href="#about">About</a></li>
-            <li><a href="/demo/">Aegis Command demo</a></li>
+            <li><a href="#solutions">Pricing</a></li>
+            <li><a href="/about/">About &amp; contact</a></li>
           </ul>
         </div>
         <div>
@@ -456,6 +452,9 @@
   </footer>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script src="/js/theme.js" defer></script>
+  <script src="/js/tabs.js" defer></script>
+  <script src="/js/sections.js" defer></script>
   <script src="/js/main.js" defer></script>
   <script src="/js/map-preview.js" defer></script>
 </body>

@@ -14,6 +14,30 @@ html {
   }
 }
 
+/* Sectioned, snap-scroll homepage: #main is the scrolling viewport, each
+   direct section is one "page" (native CSS snap — no JS scroll hijacking,
+   so trackpad/wheel on desktop and touch swipe on mobile both just work). */
+
+.snap-container {
+  height: 100vh;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snap-container {
+    scroll-behavior: auto;
+  }
+}
+
+.snap-container > section {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  min-height: 100vh;
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
@@ -161,62 +185,62 @@ section {
   gap: var(--space-3);
 }
 
-/* Platform lifecycle panels (Watch / Trust / Recover) */
+/* Tabs / segmented control (Platform, Pricing) */
 
-.platform-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-4);
+.tab-block {
   margin-top: var(--space-6);
 }
 
-@media (max-width: 1024px) {
-  .platform-grid {
-    grid-template-columns: 1fr;
-  }
+.tab-block .segmented-control {
+  margin-bottom: var(--space-5);
 }
 
-.platform-card {
-  padding: var(--space-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+.tab-panel {
+  padding: var(--space-6);
+  min-height: 320px;
 }
 
-.platform-card .stage-label {
+/* Platform tab panel (Watch / Trust / Recover) */
+
+.platform-panel .stage-label {
   font-size: var(--text-caption);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
 
-.platform-card h3 {
+.platform-panel h3 {
   font-family: var(--font-display);
   font-size: var(--text-h2);
-  margin: 0;
+  margin: var(--space-2) 0 var(--space-3);
   color: var(--text-primary);
 }
 
-.platform-card p {
+.platform-panel p {
   color: var(--text-secondary);
-  margin: 0;
-  flex-grow: 1;
+  max-width: 60ch;
 }
 
-.platform-card ul {
+.platform-panel ul {
   list-style: none;
-  margin: 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2) var(--space-5);
   font-size: var(--text-small);
   color: var(--text-secondary);
 }
 
-.platform-card li {
+.platform-panel li {
   padding-left: var(--space-3);
   border-left: 2px solid var(--surface-border-strong);
+}
+
+@media (max-width: 640px) {
+  .platform-panel ul {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Two-column editorial rows (problem, case study, commercial) */
@@ -238,18 +262,16 @@ section {
   order: 2;
 }
 
-.editorial-media {
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  border: 1px solid var(--surface-border);
-  box-shadow: var(--shadow-float);
-}
-
 .editorial-media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   aspect-ratio: 4 / 3;
+  /* Soft vignette fade instead of a hard rectangular edge, so the photo
+     dissolves into the section background rather than ending in a visible
+     box-cut. */
+  -webkit-mask-image: radial-gradient(ellipse at center, black 58%, transparent 88%);
+  mask-image: radial-gradient(ellipse at center, black 58%, transparent 88%);
 }
 
 .stat-row {
@@ -355,35 +377,26 @@ section {
   font-size: var(--text-small);
 }
 
-/* Pricing */
+/* Pricing tab panel */
 
-.pricing-grid {
+.pricing-panel {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-6);
-  align-items: stretch;
+  grid-template-columns: 1fr 1.3fr auto;
+  gap: var(--space-6);
+  align-items: center;
 }
 
 @media (max-width: 1024px) {
-  .pricing-grid {
+  .pricing-panel {
     grid-template-columns: 1fr;
   }
 }
 
-.pricing-card {
-  padding: var(--space-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.pricing-card.is-highlighted {
-  border-color: var(--accent-ice);
-}
-
 .pricing-highlight-tag {
-  align-self: flex-start;
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
   padding: 2px var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--accent-ice);
@@ -395,21 +408,22 @@ section {
 }
 
 .pricing-tier-name {
+  display: block;
   font-family: var(--font-display);
-  font-size: var(--text-h3);
+  font-size: var(--text-h2);
   color: var(--text-primary);
 }
 
 .pricing-tagline {
-  margin: 0;
+  margin: var(--space-2) 0 0;
   font-size: var(--text-small);
   color: var(--text-secondary);
 }
 
 .pricing-price {
-  margin: var(--space-2) 0 0;
+  margin: var(--space-3) 0 0;
   font-family: var(--font-display);
-  font-size: var(--text-h1);
+  font-size: var(--text-hero);
   color: var(--accent-ice);
 }
 
@@ -423,7 +437,6 @@ section {
   list-style: none;
   margin: 0;
   padding: 0;
-  flex-grow: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -443,9 +456,15 @@ section {
   color: var(--status-green);
 }
 
-.pricing-card .btn {
-  margin-top: var(--space-2);
-  justify-content: center;
+.pricing-panel .btn {
+  justify-self: start;
+}
+
+@media (max-width: 1024px) {
+  .pricing-panel .btn {
+    justify-self: stretch;
+    justify-content: center;
+  }
 }
 
 /* About / departments */
