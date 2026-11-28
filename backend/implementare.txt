@@ -231,3 +231,193 @@ Sunt verificate:
 - Ordinea reparatiilor conventionale.
 - Ordinea reparatiilor optimizate.
 - Pastrarea integritatii datelor originale.
+
+12. SERVICES/SIMULATION.PY
+
+Contine motorul de simulare si evaluare a strategiilor de recuperare.
+
+Functia simulate_recovery(towers, zones, repair_order):
+
+Primeste lista antenelor, lista zonelor de populatie si ordinea reparatiilor.
+
+Creeaza copii ale antenelor pentru a nu modifica datele originale.
+
+Pentru fiecare reparatie:
+- Identifica si valideaza antena.
+- Calculeaza impactul lipsei conectivitatii pe durata reparatiei.
+- Actualizeaza timpul total scurs.
+- Marcheaza antena ca operationala.
+- Recalculeaza populatia deconectata.
+- Salveaza rezultatele intermediare in timeline.
+
+Indicatorul person_hours_lost este calculat prin insumarea produselor dintre populatia deconectata si durata fiecarei reparatii.
+
+Functia returneaza ordinea reparatiilor, populatia deconectata initial si final, populatia reconectata, durata totala, impactul cumulat si evolutia recuperarii.
+
+Functia compare_strategies(towers, zones):
+
+Executa strategia conventionala si strategia optimizata, folosind aceleasi date initiale.
+
+Compara rezultatele simularilor si calculeaza numarul de persoana-ore economisite si reducerea procentuala a impactului.
+
+Lista timeline permite transmiterea evolutiei recuperarii catre frontend pentru reprezentari grafice.
+
+13. TESTS/TEST_SIMULATION.PY
+
+Contine sapte teste automate pentru verificarea motorului de simulare.
+
+Sunt verificate:
+- Rezultatele strategiei conventionale.
+- Rezultatele strategiei optimizate.
+- Reducerea procentuala a impactului.
+- Evolutia populatiei deconectate.
+- Nemodificarea datelor originale.
+- Tratarea identificatorilor inexistenti.
+- Tratarea antenelor inaccesibile.
+
+Rezultatele asteptate pentru scenariul sintetic:
+- Strategia conventionala: 12000 persoana-ore.
+- Strategia optimizata: 7000 persoana-ore.
+- Diferenta: 5000 persoana-ore.
+- Reducerea impactului: 41,67%.
+
+Rezultatele se refera exclusiv la scenariul sintetic si nu reprezinta o validare pe infrastructura reala.
+
+14. CONVENTII DE DENUMIRE SI LIZIBILITATE
+
+Variabilele locale, parametrii functiilor si comentariile sunt scrise in limba romana, fara diacritice, folosind denumiri sugestive.
+
+Numele claselor, functiilor, atributelor, fisierelor si cheilor JSON sunt pastrate in limba engleza pentru compatibilitatea dintre componentele proiectului.
+
+Sunt preferate structurile de control explicite si usor de urmarit.
+
+Refactorizarea nu modifica logica algoritmilor sau rezultatele numerice asteptate.
+
+15. MAIN.PY - INTEGRAREA AEGIS RECOVER
+
+Aplicatia FastAPI este extinsa cu trei endpointuri noi.
+
+GET /api/scenario
+
+Incarca si returneaza toate datele scenariului curent, inclusiv antenele, zonele de populatie, echipele de interventie, serviciile esentiale si pericolele.
+
+GET /api/recover/status
+
+Calculeaza si returneaza starea initiala a retelei:
+- Numarul total de antene.
+- Numarul antenelor operationale.
+- Numarul antenelor neoperationale.
+- Numarul antenelor reparabile.
+- Populatia totala.
+- Populatia conectata.
+- Populatia deconectata.
+
+GET /api/recover/compare
+
+Executa simularea strategiilor conventionale si optimizate si returneaza rezultatele comparative.
+
+Endpointurile permit departamentului Frontend sa utilizeze algoritmii backendului prin cereri HTTP.
+
+Logica algoritmica ramane separata in directorul services.
+
+Interfata Swagger este disponibila la /docs si permite testarea manuala a API-ului.
+
+16. Extinderea modelelor de date
+
+Am actualizat fisierul models.py pentru a pregati integrarea cu departamentele Research, Machine Learning si Frontend.
+
+- Am adaugat provenienta datelor despre antene si populatie.
+- Am separat provenienta starii operationale de provenienta infrastructurii.
+- Am adaugat viteza medie de deplasare a echipelor de interventie.
+- Am adaugat data observarii pericolelor naturale.
+- Am imbunatatit validarea mesajelor de telemetrie.
+- Am introdus clasa TowerRisk pentru evaluarea expunerii antenelor la inundatii si integrarea rezultatelor ML.
+- Am introdus clasa Scenario pentru structurarea si validarea scenariilor.
+
+Expunerea la inundatii nu implica automat avarierea unei antene. Datele necunoscute despre expunere sunt reprezentate prin None, iar datele operationale simulate sunt marcate explicit.
+
+Modificarile urmaresc pastrarea compatibilitatii cu scenariul sintetic existent.
+
+17. Actualizarea serviciului de incarcare a scenariilor
+
+Am modificat fisierul services/loader.py pentru a utiliza clasa Scenario.
+
+Am introdus doua niveluri de validare:
+- Validarea structurii si a tipurilor de date prin Pydantic.
+- Validarea relatiilor dintre componente prin functia validate_scenario.
+
+Sunt verificate:
+- Identificatorii duplicati ai antenelor, zonelor, echipelor si serviciilor esentiale.
+- Existenta antenelor asociate zonelor de populatie.
+- Existenta zonelor asociate serviciilor esentiale.
+- Existenta antenelor asociate evaluarilor de risc.
+
+Am adaugat suport pentru lista tower_risks.
+
+Am pastrat rezultatul functiei load_scenario sub forma unui dictionar pentru compatibilitatea cu serviciile si testele implementate anterior.
+
+18. Optimizarea serviciului Recover
+
+Am actualizat fisierul services/recover.py.
+
+Am introdus functiile operational_tower_ids si is_connected pentru reutilizarea codului de verificare a conectivitatii.
+
+Am optimizat functia marginal_benefit prin calcularea directa a populatiei care poate fi reconectata, fara copierea tuturor antenelor.
+
+Am introdus functia recovery_score pentru calcularea scorului unei interventii si tratarea duratelor nule de reparatie.
+
+Am introdus functia critical_service_benefit pentru calcularea beneficiului reconectarii serviciilor esentiale.
+
+Am introdus strategia priority_strategy, care ia in considerare atat populatia reconectata, cat si prioritatea serviciilor esentiale.
+
+Ponderea serviciilor esentiale este configurabila si are momentan valoarea implicita 500.
+
+Am pastrat compatibilitatea cu functiile si testele anterioare.
+
+Algoritmii folosesc o abordare greedy si recalculeaza beneficiile dupa fiecare reparatie. Nu garanteaza optimul global.
+
+19. Extinderea motorului de simulare Recover
+
+Am actualizat fisierul services/simulation.py pentru compararea celor trei strategii de recuperare: conventional, optimized si priority.
+
+Am introdus functia disconnected_services pentru identificarea serviciilor esentiale deconectate si functia service_weight pentru calcularea sumei prioritatilor acestora.
+
+Am introdus indicatorii service_hours_lost si weighted_service_hours_lost pentru evaluarea impactului asupra serviciilor esentiale.
+
+Am extins evolutia temporala a simularii cu informatii despre serviciile deconectate si reconectate.
+
+Am introdus un orizont comun de simulare pentru compararea corecta a strategiilor si contabilizarea pierderilor dupa ultima reparatie.
+
+Am introdus functia improvement_percent pentru calcularea imbunatatirilor procentuale.
+
+Am pastrat compatibilitatea cu functiile, testele si structurile de date anterioare.
+
+Simularea presupune momentan o singura echipa de interventie si nu include timpii de deplasare.
+
+20. Implementarea componentei Aegis Watch
+
+Am implementat fisierul services/watch.py pentru evaluarea expunerii infrastructurii de telecomunicatii la pericole naturale.
+
+Am utilizat biblioteca Shapely pentru operatiile geometrice.
+
+Am introdus urmatoarele functii:
+- tower_intersects_hazard
+- exposed_towers
+- classify_risk
+- assess_tower
+- assess_network
+- watch_summary
+
+Componenta permite identificarea antenelor care intersecteaza zone de pericol reprezentate prin geometrii GeoJSON.
+
+Am introdus clasificarea probabilitatilor de expunere in cinci categorii: low, medium, high, critical si unknown.
+
+Am pregatit integrarea rezultatelor Research si Machine Learning prin clasa TowerRisk.
+
+Am introdus indicatori generali pentru interfata Frontend.
+
+Am pastrat separarea dintre expunerea la pericole si starea operationala a infrastructurii.
+
+Lipsa datelor este reprezentata prin valori necunoscute si nu este interpretata drept absenta riscului.
+
+Pragurile de clasificare sunt provizorii si configuratia finala va fi stabilita impreuna cu departamentul Machine Learning.

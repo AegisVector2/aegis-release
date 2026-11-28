@@ -1,114 +1,222 @@
-from models import Tower, PopulationZone
+
+from models import Tower, PopulationZone, CriticalService
 
 
+# Determinam identificatorii antenelor operationale
+def operational_tower_ids(
+    antene: list[Tower]
+) -> set[str]:
+
+    id_uri = set()
+
+    for antena in antene:
+        if antena.status == "operational":
+            id_uri.add(antena.id)
+
+    return id_uri
+
+
+# Verificam daca o zona are conectivitate
+def is_connected(
+    zona: PopulationZone,
+    id_uri_operationale: set[str]
+) -> bool:
+
+    for id_antena in zona.tower_ids:
+        if id_antena in id_uri_operationale:
+            return True
+
+    return False
+
+
+# Calculam populatia fara conectivitate
 def disconnected_population(
-    towers: list[Tower],
-    zones: list[PopulationZone]
+    antene: list[Tower],
+    zone: list[PopulationZone]
 ) -> int:
 
-    operational_ids = {
-        tower.id
-        for tower in towers
-        if tower.status == "operational"
-    }
+    id_uri_operationale = operational_tower_ids(antene)
 
-    population = 0
+    populatie_deconectata = 0
 
-    for zone in zones:
-        connected = False
+    for zona in zone:
+        if not is_connected(zona, id_uri_operationale):
+            populatie_deconectata += zona.population
 
-        for tower_id in zone.tower_ids:
-            if tower_id in operational_ids:
-                connected = True
-                break
+    return populatie_deconectata
 
-        if not connected:
-            population += zone.population
 
-    return population
-
+# Calculam beneficiul repararii unei antene
 def marginal_benefit(
-    tower: Tower,
-    towers: list[Tower],
-    zones: list[PopulationZone]
+    antena: Tower,
+    antene: list[Tower],
+    zone: list[PopulationZone]
 ) -> int:
 
-    before = disconnected_population(towers, zones)
+    id_uri_operationale = operational_tower_ids(antene)
 
-    simulated_towers = [
-        t.model_copy() for t in towers
-    ]
+    beneficiu = 0
 
-    for t in simulated_towers:
-        if t.id == tower.id:
-            t.status = "operational"
-            break
+    for zona in zone:
 
-    after = disconnected_population(
-        simulated_towers, zones
-    )
+        # Verificam daca antena acopera zona
+        if antena.id in zona.tower_ids:
 
-    return before - after
+            # Verificam daca zona este deconectata
+            if not is_connected(zona, id_uri_operationale):
+                beneficiu += zona.population
 
-def repairable_towers(towers: list[Tower]) -> list[Tower]:
+    return beneficiu
 
-    result = []
 
-    for tower in towers:
+# Calculam beneficiul pentru serviciile esentiale
+def critical_service_benefit(
+    antena: Tower,
+    antene: list[Tower],
+    zone: list[PopulationZone],
+    servicii: list[CriticalService]
+) -> int:
+
+    id_uri_operationale = operational_tower_ids(antene)
+
+    zone_reconectate = set()
+
+    # Determinam zonele care ar fi reconectate
+    for zona in zone:
+        if antena.id in zona.tower_ids:
+            if not is_connected(zona, id_uri_operationale):
+                zone_reconectate.add(zona.id)
+
+    beneficiu = 0
+
+    # Adunam prioritatile serviciilor reconectate
+    for serviciu in servicii:
+        if serviciu.zone_id in zone_reconectate:
+            beneficiu += serviciu.priority
+
+    return beneficiu
+
+
+# Selectam antenele care pot fi reparate
+def repairable_towers(
+    antene: list[Tower]
+) -> list[Tower]:
+
+    antene_reparabile = []
+
+    for antena in antene:
         if (
-            tower.status != "operational"
-            and tower.accessible
+            antena.status != "operational"
+            and antena.accessible
         ):
-            result.append(tower)
+            antene_reparabile.append(antena)
 
-    return result
+    return antene_reparabile
 
-def conventional_strategy(towers: list[Tower]) -> list[str]:
 
-    candidates = repairable_towers(towers)
+# Calculam scorul unei interventii
+def recovery_score(
+    beneficiu: float,
+    durata: float
+) -> float:
 
-    candidates.sort(key=lambda t: t.id)
+    if durata == 0:
+        if beneficiu > 0:
+            return float("inf")
 
-    return [t.id for t in candidates]
+        return 0
 
-def optimized_strategy(
-    towers: list[Tower],
-    zones: list[PopulationZone]
+    return beneficiu / durata
+
+
+# Strategia conventionala de recuperare
+def conventional_strategy(
+    antene: list[Tower]
 ) -> list[str]:
 
-    simulated_towers = [
-        t.model_copy() for t in towers
+    antene_reparabile = repairable_towers(antene)
+
+    antene_reparabile.sort(
+        key=lambda antena: antena.id
+    )
+
+    return [
+        antena.id for antena in antene_reparabile
     ]
 
-    repair_order = []
+
+# Strategia de recuperare bazata pe algoritmul greedy
+def optimized_strategy(
+    antene: list[Tower],
+    zone: list[PopulationZone]
+) -> list[str]:
+
+    return priority_strategy(
+        antene, zone, [], 0
+    )
+
+
+# Strategia de recuperare cu servicii esentiale
+def priority_strategy(
+    antene: list[Tower],
+    zone: list[PopulationZone],
+    servicii: list[CriticalService],
+    pondere_servicii: float = 500
+) -> list[str]:
+
+    if pondere_servicii < 0:
+        raise ValueError("Invalid service weight")
+
+    antene_simulate = [
+        antena.model_copy() for antena in antene
+    ]
+
+    ordine_reparatii = []
 
     while True:
 
-        candidates = repairable_towers(simulated_towers)
+        antene_reparabile = repairable_towers(
+            antene_simulate
+        )
 
-        if not candidates:
+        if not antene_reparabile:
             break
 
-        best_tower = None
-        best_score = -1
+        # Asiguram o ordine determinista
+        antene_reparabile.sort(
+            key=lambda antena: antena.id
+        )
 
-        for tower in candidates:
+        antena_selectata = None
+        scor_maxim = -1
 
-            benefit = marginal_benefit(
-                tower, simulated_towers, zones
+        for antena in antene_reparabile:
+
+            beneficiu_populatie = marginal_benefit(
+                antena, antene_simulate, zone
             )
 
-            if tower.repair_time == 0:
-                score = float("inf") if benefit > 0 else 0
-            else:
-                score = benefit / tower.repair_time
+            beneficiu_servicii = critical_service_benefit(
+                antena, antene_simulate, zone, servicii
+            )
 
-            if score > best_score:
-                best_score = score
-                best_tower = tower
+            beneficiu_total = (
+                beneficiu_populatie
+                + pondere_servicii * beneficiu_servicii
+            )
 
-        best_tower.status = "operational"
+            scor = recovery_score(
+                beneficiu_total, antena.repair_time
+            )
 
-        repair_order.append(best_tower.id)
+            if scor > scor_maxim:
+                scor_maxim = scor
+                antena_selectata = antena
 
-    return repair_order
+        # Simulam repararea antenei selectate
+        antena_selectata.status = "operational"
+        antena_selectata.status_source = "simulated"
+
+        ordine_reparatii.append(antena_selectata.id)
+
+    return ordine_reparatii
