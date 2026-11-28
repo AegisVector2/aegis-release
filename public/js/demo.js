@@ -3,9 +3,17 @@ import { listScenarios, getScenario } from "./services/scenario.js";
 import { getInfrastructure } from "./services/infrastructure.js";
 import { getHazards } from "./services/hazard.js";
 import { getSecurityEvents } from "./services/security.js";
-import { getRiskAssessment, getPopulationImpact, compareStrategies } from "./services/recovery.js";
+import {
+  getRiskAssessment,
+  getPopulationImpact,
+  compareStrategies,
+  getRecoverStatus,
+  getRecoverCompare,
+} from "./services/recovery.js";
 
-const RISK_COLORS = { high: "#ff5d6c", medium: "#ffb648", low: "#3ddc8d" };
+// critical/unknown only ever appear with the real backend (classify_risk in
+// services/watch.py) — the mock scenario never produces them.
+const RISK_COLORS = { high: "#ff5d6c", medium: "#ffb648", low: "#3ddc8d", critical: "#b0233a", unknown: "#8a94a6" };
 const TRUST_COLORS = { verified: "#3ddc8d", "last-trusted": "#ffb648", unverified: "#ff5d6c" };
 const RECOVERY_COLORS = { operational: "#3ddc8d", degraded: "#ffb648", offline: "#ff5d6c" };
 
@@ -74,7 +82,7 @@ async function loadScenario(scenarioId) {
       ? `Mock data loaded — ${new Date().toLocaleTimeString("en-GB")}`
       : `Live data — ${new Date().toLocaleTimeString("en-GB")}`;
 
-    renderAll();
+    await renderAll();
     setViewSwitchEnabled(true);
   } catch (err) {
     console.error(err);
@@ -115,7 +123,7 @@ function colorExprFor(view) {
 // the map legend says so. Sized/positioned in real-world metres so they
 // scale naturally with zoom like any other map geometry.
 const ASSET_BLOCK_METRES = 320;
-const ASSET_BLOCK_HEIGHTS = { high: 130, medium: 80, low: 45, offline: 130, degraded: 80, operational: 45, unverified: 130, "last-trusted": 80, verified: 45 };
+const ASSET_BLOCK_HEIGHTS = { high: 130, medium: 80, low: 45, critical: 160, unknown: 60, offline: 130, degraded: 80, operational: 45, unverified: 130, "last-trusted": 80, verified: 45 };
 
 function squareFootprint(lon, lat, metres) {
   const metresPerDegLat = 111320;
@@ -328,6 +336,8 @@ function renderWatchRight() {
       <div class="kv-row"><span>High exposure</span><span>${risk.byLevel.high ?? 0}</span></div>
       <div class="kv-row"><span>Medium exposure</span><span>${risk.byLevel.medium ?? 0}</span></div>
       <div class="kv-row"><span>Low exposure</span><span>${risk.byLevel.low ?? 0}</span></div>
+      ${risk.byLevel.critical ? `<div class="kv-row"><span>Critical exposure</span><span>${risk.byLevel.critical}</span></div>` : ""}
+      ${risk.byLevel.unknown ? `<div class="kv-row"><span>Unknown exposure</span><span>${risk.byLevel.unknown}</span></div>` : ""}
     </div>
     <div class="panel-block glass-panel">
       <h4>Preventive inspection recommendations</h4>
@@ -339,8 +349,8 @@ function renderWatchRight() {
         selected
           ? `
         <div class="kv-row"><span>${selected.name}</span><span>${selected.risk.level}</span></div>
-        <div class="kv-row"><span>Hazard type</span><span>${selected.risk.hazard.replace("-", " ")}</span></div>
-        <div class="kv-row"><span>Last data update</span><span>${new Date(selected.trust.lastSeen).toLocaleString("en-GB")}</span></div>
+        <div class="kv-row"><span>Hazard type</span><span>${selected.risk.hazard ? selected.risk.hazard.replace("-", " ") : "none detected"}</span></div>
+        <div class="kv-row"><span>Last data update</span><span>${selected.trust.lastSeen ? new Date(selected.trust.lastSeen).toLocaleString("en-GB") : "No verified telemetry yet"}</span></div>
       `
           : "<p style=\"font-size:var(--text-small); color:var(--text-secondary);\">Select an asset on the map or in the list.</p>"
       }
@@ -358,7 +368,7 @@ function renderTrustRight() {
       <h3>Telemetry integrity</h3>
       <div class="kv-row"><span>Accepted updates</span><span>${accepted}</span></div>
       <div class="kv-row"><span>Rejected updates</span><span>${rejected}</span></div>
-      <span class="badge-simulated"><span class="status-dot"></span>Simulated events</span>
+      <span class="badge-simulated"><span class="status-dot"></span>${isMockMode() ? "Simulated events" : "Live verification log (pending)"}</span>
     </div>
     <div class="panel-block glass-panel">
       <h4>Selected asset</h4>
@@ -366,7 +376,7 @@ function renderTrustRight() {
         selected
           ? `
         <div class="kv-row"><span>${selected.name}</span><span>${selected.trust.status.replace("-", " ")}</span></div>
-        <div class="kv-row"><span>Last verified update</span><span>${new Date(selected.trust.lastSeen).toLocaleString("en-GB")}</span></div>
+        <div class="kv-row"><span>Last verified update</span><span>${selected.trust.lastSeen ? new Date(selected.trust.lastSeen).toLocaleString("en-GB") : "No verified telemetry yet"}</span></div>
       `
           : "<p style=\"font-size:var(--text-small); color:var(--text-secondary);\">Select an asset to see its trust status.</p>"
       }
@@ -402,13 +412,22 @@ function renderRecoverRight() {
       <h3>Population impact</h3>
       <div class="kv-row"><span>Total affected</span><span>${state._populationImpact.total.toLocaleString("en-GB")}</span></div>
     </div>
+    ${
+      isMockMode()
+        ? `
     <div class="panel-block glass-panel">
       <h4>Crew allocation</h4>
       <div class="crew-control">
         <input type="range" id="crew-count" min="1" max="5" step="1" value="${state.crewCount}" style="--fill:${((state.crewCount - 1) / 4) * 100}%" />
         <strong id="crew-count-label">${state.crewCount}</strong>
       </div>
-    </div>
+    </div>`
+        : `
+    <div class="panel-block glass-panel">
+      <h4>Crew allocation</h4>
+      <p style="font-size:var(--text-small); color:var(--text-secondary);">Single-crew simulation (API mode) — the backend's recovery engine doesn't take a crew count yet.</p>
+    </div>`
+    }
     <div class="panel-block glass-panel">
       <h4>Baseline vs. optimised</h4>
       <div class="strategy-compare">
@@ -432,7 +451,8 @@ function renderRecoverRight() {
   // Update numbers in place on "input" rather than re-rendering the whole
   // panel — replacing the <input> node mid-drag breaks native slider
   // dragging (the browser loses its pointer-capture on the old node).
-  el("crew-count").addEventListener("input", (e) => {
+  // Mock mode only — API mode has no crew slider (see above).
+  el("crew-count")?.addEventListener("input", (e) => {
     state.crewCount = Number(e.target.value);
     el("crew-count-label").textContent = state.crewCount;
     e.target.style.setProperty("--fill", `${((state.crewCount - 1) / 4) * 100}%`);
@@ -455,14 +475,46 @@ function renderRightPanel() {
   else renderRecoverRight();
 }
 
+// Mock mode only — recomputes the local illustrative simulation when the
+// crew slider moves. API mode has no slider (see renderRecoverRight), so
+// this is never called there.
 function recomputeRecovery() {
   state._compare = compareStrategies(state.assets, state.crewCount);
 }
 
-function renderAll() {
+// Populates state._compare / state._populationImpact in the shape
+// renderRecoverRight()/updateRecoverNumbers() already expect, whichever
+// mode supplied the numbers.
+async function loadRecoverData() {
+  if (isMockMode()) {
+    state._populationImpact = getPopulationImpact(state.assets);
+    state._compare = compareStrategies(state.assets, state.crewCount);
+    return;
+  }
+
+  // Per the backend team: Recover must use their calculated results, not
+  // the local JS simulation — it accounts for antenna coverage overlap and
+  // avoids double-counting population across zones shared by multiple
+  // towers, which the mock-mode model above doesn't attempt.
+  const [status, compare] = await Promise.all([getRecoverStatus(), getRecoverCompare()]);
+  state._populationImpact = { total: status.disconnected_population };
+  state._compare = {
+    baseline: {
+      totalRestorationHours: compare.conventional.total_repair_time,
+      totalPersonHoursLost: compare.conventional.person_hours_lost,
+    },
+    optimized: {
+      crewCount: 1,
+      totalRestorationHours: compare.optimized.total_repair_time,
+      totalPersonHoursLost: compare.optimized.person_hours_lost,
+    },
+    personHoursSaved: compare.person_hours_saved,
+  };
+}
+
+async function renderAll() {
   state._riskAssessment = getRiskAssessment(state.assets);
-  state._populationImpact = getPopulationImpact(state.assets);
-  state._compare = compareStrategies(state.assets, state.crewCount);
+  await loadRecoverData();
 
   renderLeftPanel();
   applyViewToMap();
@@ -507,6 +559,9 @@ function wireControls() {
 }
 
 async function main() {
+  if (!isMockMode()) {
+    el("mode-badge").innerHTML = '<span class="status-dot"></span>API mode (live backend)';
+  }
   wireControls();
   const firstScenarioId = await populateScenarioSelect();
   initMap();

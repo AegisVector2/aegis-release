@@ -1,3 +1,5 @@
+import { realGet } from "../api-client.js";
+
 const RESTORATION_HOURS_PER_SITE = 2;
 
 // These take an already-loaded assets array (from infrastructure.js) rather
@@ -5,22 +7,41 @@ const RESTORATION_HOURS_PER_SITE = 2;
 // like the crew-count slider can recompute instantly on every change.
 
 export function getRiskAssessment(assets) {
-  const byLevel = { high: 0, medium: 0, low: 0 };
+  // The real backend's risk_level has five buckets (low/medium/high/
+  // critical/unknown) vs. the mock data's three — initialising all five
+  // here keeps byLevel.critical/.unknown defined (0) for mock data too,
+  // rather than only appearing once a real "critical"/"unknown" asset
+  // shows up.
+  const byLevel = { high: 0, medium: 0, low: 0, critical: 0, unknown: 0 };
   const highRisk = [];
 
   for (const asset of assets) {
     byLevel[asset.risk.level] = (byLevel[asset.risk.level] ?? 0) + 1;
-    if (asset.risk.level === "high") {
+    if (asset.risk.level === "high" || asset.risk.level === "critical") {
       highRisk.push({
         id: asset.id,
         name: asset.name,
         hazard: asset.risk.hazard,
-        recommendation: `Prioritise on-site inspection — elevated ${asset.risk.hazard.replace("-", " ")} exposure.`,
+        recommendation: asset.risk.hazard
+          ? `Prioritise on-site inspection — elevated ${asset.risk.hazard.replace("-", " ")} exposure.`
+          : "Prioritise on-site inspection — elevated risk, hazard type not yet classified.",
       });
     }
   }
 
   return { byLevel, highRisk };
+}
+
+// Real-mode Recover data comes straight from the backend (not the local
+// simulation below) — it accounts for antenna coverage overlap and avoids
+// double-counting population across zones shared by multiple towers, which
+// the client-side model below does not attempt to replicate.
+export async function getRecoverStatus() {
+  return realGet("/recover/status");
+}
+
+export async function getRecoverCompare() {
+  return realGet("/recover/compare");
 }
 
 export function getPopulationImpact(assets) {

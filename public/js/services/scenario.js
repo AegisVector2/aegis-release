@@ -1,15 +1,31 @@
-import { apiGet } from "../api-client.js";
+import { isMockMode, mockGet, realGet } from "../api-client.js";
+
+// The real backend currently serves a single scenario at GET /api/scenario —
+// no list, no id. We synthesize a one-item list so the existing
+// scenario-select UI (built for the mock's multi-scenario list) keeps
+// working unchanged; it already disables itself when there's only one entry.
+const REAL_SCENARIO_ID = "live";
 
 export async function listScenarios() {
-  const data = await apiGet({ mockPath: "/scenarios.json", realPath: "/scenarios" });
-  return data.scenarios ?? data;
+  if (isMockMode()) {
+    const data = await mockGet("/scenarios.json");
+    return data.scenarios ?? data;
+  }
+  const data = await realGet("/scenario");
+  return [{ id: REAL_SCENARIO_ID, name: data.name, source: data.source }];
 }
 
-// Mock mode has no per-id endpoint, so this filters the list client-side.
-// In real mode this should call GET /api/scenarios/{id} directly instead.
 export async function getScenario(id) {
-  const scenarios = await listScenarios();
-  const scenario = scenarios.find((s) => s.id === id);
-  if (!scenario) throw new Error(`Unknown scenario: ${id}`);
-  return scenario;
+  if (isMockMode()) {
+    const scenarios = await listScenarios();
+    const scenario = scenarios.find((s) => s.id === id);
+    if (!scenario) throw new Error(`Unknown scenario: ${id}`);
+    return scenario;
+  }
+  const data = await realGet("/scenario");
+  return {
+    id: REAL_SCENARIO_ID,
+    name: data.name,
+    summary: `${data.source === "simulated" ? "Simulated" : data.source} scenario served live from the Aegis Vector API — ${data.towers.length} towers, ${data.population_zones.length} population zones.`,
+  };
 }
