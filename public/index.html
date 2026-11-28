@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aegis Vector — Network Resilience</title>
+  <meta
+    name="description"
+    content="Aegis Vector is a satellite-powered infrastructure resilience platform. Predict exposure, protect operational data, and reconnect Europe faster when telecommunications infrastructure fails."
+  />
+  <link
+    rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a1220'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%237fd4ff' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%237fd4ff'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/main.css" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <nav class="glass-nav" aria-label="Primary">
+    <a class="nav-brand" href="#top">
+      <svg class="nav-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2.4" />
+        <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+      </svg>
+      Aegis Vector
+    </a>
+    <ul class="nav-links">
+      <li><a href="#platform">Platform</a></li>
+      <li><a href="#technology">Technology</a></li>
+      <li><a href="#solutions">Solutions</a></li>
+      <li><a href="#about">About</a></li>
+    </ul>
+    <div style="display:flex; align-items:center; gap: var(--space-3);">
+      <a class="btn btn-primary nav-cta" href="/demo/">Launch Demo</a>
+      <button class="nav-toggle" aria-label="Open menu" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="nav-mobile-panel">
+    <a href="#platform">Platform</a>
+    <a href="#technology">Technology</a>
+    <a href="#solutions">Solutions</a>
+    <a href="#about">About</a>
+    <a href="/demo/">Launch Demo</a>
+  </div>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-media">
+        <img
+          src="/img/hero-earth.jpg"
+          alt="Earth seen from space, continents and cloud cover visible against the darkness"
+          fetchpriority="high"
+        />
+      </div>
+      <div class="container hero-content">
+        <p class="eyebrow">Aegis Vector — Network Resilience</p>
+        <h1 data-reveal>Reconnecting Europe when infrastructure fails.</h1>
+        <p data-reveal>
+          Satellite-powered intelligence for a more resilient, connected world.
+        </p>
+        <div class="hero-actions" data-reveal>
+          <a class="btn btn-primary" href="/demo/">Launch Demo</a>
+          <a class="btn btn-secondary" href="#technology">Explore Our Technology</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="map-preview">
+      <div class="container">
+        <div class="section-header-row">
+          <div>
+            <p class="eyebrow">Geographical intelligence</p>
+            <h2 class="section-heading">See the unseen.</h2>
+            <p class="section-sub">
+              From satellite observations to actionable infrastructure intelligence.
+            </p>
+          </div>
+          <span class="badge-simulated">
+            <span class="status-dot"></span>
+            Simulated preview data
+          </span>
+        </div>
+
+        <div class="map-preview-frame" id="map-preview-frame">
+          <div class="map-canvas"></div>
+          <div class="map-mode-switch" role="group" aria-label="Map mode">
+            <button type="button" data-mode="predict" class="is-active">Predict</button>
+            <button type="button" data-mode="protect">Protect</button>
+            <button type="button" data-mode="reconnect">Reconnect</button>
+          </div>
+          <div class="map-legend"></div>
+          <div class="map-info-panel"></div>
+          <div class="map-state"></div>
+        </div>
+
+        <div style="margin-top: var(--space-5); display:flex; justify-content:center;">
+          <a class="btn btn-secondary" href="/demo/">Open Aegis Command</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="problem">
+      <div class="container editorial-row">
+        <div data-reveal>
+          <p class="eyebrow">The problem</p>
+          <h2 class="section-heading">When towers go dark, everything else slows down.</h2>
+          <p class="section-sub">
+            A single disrupted telecommunications site can sever the link between
+            a flooded community and the emergency services trying to reach it.
+            Hospitals lose coordination. Businesses lose continuity. Field crews
+            lose the visibility they need to act fast and in the right order.
+          </p>
+          <p class="section-sub" style="margin-top: var(--space-3);">
+            Connectivity resilience is not a convenience — it is infrastructure
+            that other critical infrastructure depends on.
+          </p>
+        </div>
+        <div class="editorial-media" data-reveal>
+          <img
+            src="/img/problem-europe-night.jpg"
+            alt="Satellite view of northwestern Europe at night, city lights tracing the outline of population centres"
+            loading="lazy"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section id="platform">
+      <div class="container">
+        <p class="eyebrow">The platform</p>
+        <h2 class="section-heading">One continuous resilience lifecycle.</h2>
+        <p class="section-sub">Before disruption → during disruption → recovery.</p>
+
+        <div class="platform-grid">
+          <article class="glass-panel platform-card" data-reveal>
+            <span class="stage-label">Before disruption</span>
+            <h3>Aegis Watch</h3>
+            <p>
+              A preventive infrastructure intelligence layer that uses
+              satellite-derived environmental information to identify
+              infrastructure exposed to potential threats.
+            </p>
+            <ul>
+              <li>Flood exposure assessment</li>
+              <li>Environmental risk monitoring</li>
+              <li>Historical ground-motion analysis</li>
+              <li>Preventive inspection prioritisation</li>
+            </ul>
+          </article>
+
+          <article class="glass-panel platform-card" data-reveal>
+            <span class="stage-label">During disruption</span>
+            <h3>Aegis Trust</h3>
+            <p>
+              A cybersecurity and operational data integrity layer that keeps
+              recovery decisions grounded in verified, trustworthy telemetry.
+            </p>
+            <ul>
+              <li>Authenticated infrastructure telemetry</li>
+              <li>Digital signature verification</li>
+              <li>Replay protection &amp; timestamp validation</li>
+              <li>Preservation of the last trusted operational state</li>
+            </ul>
+          </article>
+
+          <article class="glass-panel platform-card" data-reveal>
+            <span class="stage-label">Recovery</span>
+            <h3>Aegis Recover</h3>
+            <p>
+              A recovery optimisation engine that helps operators restore
+              connectivity efficiently after infrastructure disruption.
+            </p>
+            <ul>
+              <li>Affected telecommunications asset identification</li>
+              <li>Population connectivity impact estimation</li>
+              <li>Maintenance crew allocation</li>
+              <li>Baseline vs. optimised restoration comparison</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="technology">
+      <div class="container">
+        <p class="eyebrow">European space technology</p>
+        <h2 class="section-heading">Satellite observations, turned into decisions.</h2>
+        <p class="section-sub">
+          Aegis Vector is built on European Earth Observation. Here is how
+          observation becomes operational intelligence — and what is
+          currently implemented versus planned.
+        </p>
+
+        <div class="flow-strip">
+          <div class="glass-panel flow-step" data-reveal>
+            <span class="flow-index">01 — Implemented</span>
+            <h4>Copernicus Sentinel-1</h4>
+            <p>Radar observations feeding flood and ground-change detection.</p>
+          </div>
+          <div class="glass-panel flow-step" data-reveal>
+            <span class="flow-index">02 — Implemented</span>
+            <h4>Copernicus EMS &amp; Sentinel-2</h4>
+            <p>Flood mapping and environmental observation of affected regions.</p>
+          </div>
+          <div class="glass-panel flow-step" data-reveal>
+            <span class="flow-index">03 — Implemented</span>
+            <h4>EGMS &amp; GHSL</h4>
+            <p>Ground-motion history and population data for exposure and impact models.</p>
+          </div>
+          <div class="glass-panel flow-step" data-reveal>
+            <span class="flow-index">04 — Implemented</span>
+            <h4>Recovery optimisation</h4>
+            <p>Graph and network algorithms prioritise restoration by population impact.</p>
+          </div>
+          <div class="glass-panel flow-step" data-reveal>
+            <span class="flow-index">05 — Future integration</span>
+            <h4>Galileo HAS &amp; OSNMA</h4>
+            <p class="flow-future">
+              <span class="badge-simulated"><span class="status-dot"></span>Not yet implemented</span>
+            </p>
+            <p style="margin-top: var(--space-2);">
+              High-accuracy, authenticated positioning for field crews and
+              asset verification — a future integration opportunity.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="case-study">
+      <div class="container editorial-row is-reversed">
+        <div data-reveal>
+          <p class="eyebrow">Case study</p>
+          <h2 class="section-heading">Romania, September 2024 — the Galați floods.</h2>
+          <span class="badge-simulated" style="margin-bottom: var(--space-3);">
+            <span class="status-dot"></span>
+            Simulated product demonstration
+          </span>
+          <p class="section-sub">
+            This historical event frames our primary demonstration scenario.
+            Until R&amp;D supplies and validates real Copernicus Emergency
+            Management Service data for this event, the case study you see
+            here is an illustrative walkthrough — not a verified damage
+            assessment.
+          </p>
+          <div class="stat-row">
+            <div>
+              <div class="stat-value">6</div>
+              <div class="stat-label">Planned stages: hazard → exposure → disruption → impact → recovery plan → comparison</div>
+            </div>
+          </div>
+        </div>
+        <div class="editorial-media" data-reveal>
+          <img
+            src="/img/case-study-danube.jpg"
+            alt="Copernicus Sentinel-2 satellite view of the Danube Delta region"
+            loading="lazy"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section id="solutions">
+      <div class="container">
+        <p class="eyebrow">Commercial applications</p>
+        <h2 class="section-heading">Built for the infrastructure the world depends on.</h2>
+        <p class="section-sub">
+          Our initial market is telecommunications infrastructure — operators,
+          tower companies, and field-service providers who carry the
+          connectivity everything else runs on.
+        </p>
+
+        <div class="commercial-grid">
+          <div class="glass-panel commercial-card" data-reveal>
+            <h4>Continuous risk monitoring</h4>
+            <p>Ongoing visibility into environmental exposure across a tower portfolio.</p>
+          </div>
+          <div class="glass-panel commercial-card" data-reveal>
+            <h4>Preventive maintenance</h4>
+            <p>Prioritise inspections where satellite data shows rising exposure.</p>
+          </div>
+          <div class="glass-panel commercial-card" data-reveal>
+            <h4>Recovery planning</h4>
+            <p>Allocate crews and sequence restoration by population impact.</p>
+          </div>
+          <div class="glass-panel commercial-card" data-reveal>
+            <h4>Business continuity</h4>
+            <p>Reduce the duration and reach of outages across your network.</p>
+          </div>
+        </div>
+
+        <p class="expansion-note">
+          Long-term expansion opportunities include energy infrastructure, railways,
+          and utilities.
+        </p>
+      </div>
+    </section>
+
+    <section id="about">
+      <div class="container">
+        <p class="eyebrow">About Aegis Vector</p>
+        <h2 class="section-heading">A six-department team, one product.</h2>
+        <p class="section-sub">
+          Aegis Vector — Network Resilience is being built for Challenge 2
+          (Space-enabled crisis response and civil resilience) at the 12th
+          CASSINI Hackathon, Bucharest, 27–29 November 2026. Team member
+          profiles will be added here as they're supplied.
+        </p>
+
+        <div class="dept-grid">
+          <div class="glass-panel dept-card" data-reveal>
+            <h4>PR</h4>
+            <p>Business strategy, branding, and jury presentation.</p>
+          </div>
+          <div class="glass-panel dept-card" data-reveal>
+            <h4>Backend</h4>
+            <p>APIs, data management, and application security.</p>
+          </div>
+          <div class="glass-panel dept-card" data-reveal>
+            <h4>Frontend</h4>
+            <p>Public website, visual identity, and command centre interface.</p>
+          </div>
+          <div class="glass-panel dept-card" data-reveal>
+            <h4>ML + Data Science</h4>
+            <p>Risk modelling, population impact, and recovery optimisation.</p>
+          </div>
+          <div class="glass-panel dept-card" data-reveal>
+            <h4>R&amp;D</h4>
+            <p>Copernicus research, dataset provenance, and scientific validation.</p>
+          </div>
+          <div class="glass-panel dept-card" data-reveal>
+            <h4>System Engineering</h4>
+            <p>Architecture, API contracts, Cloudflare infrastructure, and releases.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <div class="container">
+        <p class="eyebrow" style="justify-content:center;">Aegis Vector</p>
+        <h2 data-reveal>The future is resilient.</h2>
+        <a class="btn btn-primary" href="/demo/" data-reveal>Experience Aegis Vector</a>
+        <p class="tagline">Predict. Protect. Reconnect.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h5>Aegis Vector</h5>
+          <p class="section-sub" style="font-size: var(--text-small); max-width: 32ch;">
+            Satellite-powered infrastructure resilience and recovery optimisation.
+          </p>
+        </div>
+        <div>
+          <h5>Platform</h5>
+          <ul>
+            <li><a href="#platform">Aegis Watch</a></li>
+            <li><a href="#platform">Aegis Trust</a></li>
+            <li><a href="#platform">Aegis Recover</a></li>
+          </ul>
+        </div>
+        <div>
+          <h5>Explore</h5>
+          <ul>
+            <li><a href="#technology">Technology</a></li>
+            <li><a href="#about">About</a></li>
+            <li><a href="/demo/">Aegis Command demo</a></li>
+          </ul>
+        </div>
+        <div>
+          <h5>Project</h5>
+          <ul>
+            <li><a href="https://github.com/Pisica-ui/aegis">GitHub repository</a></li>
+            <li><a href="/CREDITS.md">Data &amp; media credits</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Aegis Vector — built for the 12th CASSINI Hackathon, Bucharest 2026.</span>
+        <span>Predict. Protect. Reconnect.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script src="/js/main.js" defer></script>
+  <script src="/js/map-preview.js" defer></script>
+</body>
+</html>
