@@ -405,20 +405,36 @@ section {
   font-size: var(--text-small);
 }
 
-/* Pricing tab panel */
+/* Pricing — three vertical columns side by side, not tabs */
 
-.pricing-panel {
-  position: relative;
+.pricing-columns {
   display: grid;
-  grid-template-columns: 1fr 1.3fr auto;
-  gap: var(--space-6);
-  align-items: center;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.5%;
+  margin-top: var(--space-6);
+  align-items: stretch;
 }
 
 @media (max-width: 1024px) {
-  .pricing-panel {
+  .pricing-columns {
     grid-template-columns: 1fr;
+    gap: var(--space-4);
   }
+}
+
+.pricing-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pricing-panel.is-highlighted {
+  border-color: var(--accent-ice);
+}
+
+.pricing-panel .pricing-features {
+  flex-grow: 1;
 }
 
 .pricing-highlight-tag {
@@ -485,12 +501,12 @@ section {
 }
 
 .pricing-panel .btn {
-  justify-self: start;
+  align-self: flex-start;
 }
 
 @media (max-width: 1024px) {
   .pricing-panel .btn {
-    justify-self: stretch;
+    align-self: stretch;
     justify-content: center;
   }
 }
