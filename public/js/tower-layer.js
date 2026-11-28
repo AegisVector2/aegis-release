@@ -102,12 +102,14 @@ function buildTowerMesh(heightMeters, beaconColorHex) {
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(beaconRadius, 12, 10), beaconMat);
   beacon.position.y = heightMeters + beaconRadius;
   group.add(beacon);
+  group.userData.beacon = beacon;
 
   return group;
 }
 
 export function createTowerLayer(id) {
   let scene, camera, renderer, map;
+  let hasProjection = false;
   const towerGroups = new Map(); // asset id -> THREE.Group
 
   function worldMatrixFor(lon, lat) {
@@ -145,7 +147,15 @@ export function createTowerLayer(id) {
     // colorFor(asset) -> "#rrggbb". Rebuilds every tower mesh — fine at the
     // asset counts this dashboard deals with (a handful, not hundreds).
     setTowers(assets, heightFor, colorFor) {
-      for (const group of towerGroups.values()) scene.remove(group);
+      for (const group of towerGroups.values()) {
+        scene.remove(group);
+        const materials = new Set();
+        for (const mesh of group.children) {
+          mesh.geometry.dispose();
+          materials.add(mesh.material);
+        }
+        for (const material of materials) material.dispose();
+      }
       towerGroups.clear();
 
       for (const asset of assets) {
@@ -157,13 +167,24 @@ export function createTowerLayer(id) {
         scene.add(group);
         towerGroups.set(asset.id, group);
       }
+      map.triggerRepaint();
+    },
+
+    projectBeacon(id) {
+      const group = towerGroups.get(id);
+      if (!group || !hasProjection) return;
+      const beacon = group.userData.beacon;
+      const position = beacon.position.clone().applyMatrix4(group.matrix).applyMatrix4(camera.projectionMatrix);
+      const canvas = map.getCanvas();
+      return { x: (position.x + 1) * canvas.clientWidth / 2, y: (1 - position.y) * canvas.clientHeight / 2 };
     },
 
     render(gl, args) {
-      camera.projectionMatrix = new THREE.Matrix4().fromArray(args.defaultProjectionData.mainMatrix);
+      if (!towerGroups.size) return;
+      camera.projectionMatrix.fromArray(args.defaultProjectionData.mainMatrix);
+      hasProjection = true;
       renderer.resetState();
       renderer.render(scene, camera);
-      map.triggerRepaint();
     },
   };
 }

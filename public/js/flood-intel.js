@@ -1,7 +1,12 @@
-import { isMockMode } from "./api-client.js";
+import { createTowerLayer } from "./tower-layer.js";
 import { listRegions, getRegionManifest, getRegionLayer } from "./services/regions.js";
 
 const tiers = { Low: "#16a34a", Medium: "#eab308", High: "#f97316", Critical: "#dc2626" };
+const mastHeights = { Low: 45, Medium: 80, High: 130, Critical: 160 };
+const cellHeights = { Low: 50, Medium: 130, High: 230, Critical: 350 };
+const cellRadius = 95; // metres
+const metersPerDegree = 111_195;
+const regionPitch = 45;
 const tierColor = ["match", ["get", "risk_tier"], ...Object.entries(tiers).flat(), "#8a94a6"];
 const floodColor = "#0284c7";
 const powerColor = ["case", ["==", ["get", "flood_intersects_extent"], true], "#dc2626",
@@ -12,7 +17,6 @@ const layerNames = [
 ];
 const cascadeId = "intel-cascade";
 const cellId = "intel-cells";
-const mastId = "intel-masts";
 const point = ["==", ["geometry-type"], "Point"];
 
 const layers = [
@@ -35,30 +39,42 @@ const layers = [
     paint: { "icon-color": powerColor, "icon-halo-color": "#111827", "icon-halo-width": 1 } },
   { id: cascadeId, source: "cascade_links", type: "line",
     paint: { "line-color": tierColor, "line-width": 2, "line-dasharray": [3, 2] } },
-  { id: cellId, source: "cell_points", type: "circle", paint: {
-    "circle-color": tierColor,
-    "circle-radius": ["interpolate", ["linear"], ["number", ["get", "risk_score"], 0], 0, 4, 100, 11],
-    "circle-stroke-width": 1.5,
-    "circle-stroke-color": "#111827",
+  { id: cellId, source: "cell_points", type: "fill-extrusion", paint: {
+    "fill-extrusion-color": tierColor,
+    "fill-extrusion-height": ["match", ["get", "risk_tier"], ...Object.entries(cellHeights).flat(), cellHeights.Low],
   } },
-  { id: mastId, source: "physical_masts", type: "symbol",
-    layout: { "icon-image": "intel-diamond", "icon-allow-overlap": true, "icon-ignore-placement": true },
-    paint: { "icon-color": tierColor, "icon-halo-color": "#fff", "icon-halo-width": 1.5 } },
 ];
 
-function addIcon(map, name, diamond) {
+function hexagonCells(collection) {
+  return {
+    ...collection,
+    features: collection.features.filter(({ geometry }) => geometry?.type === "Point").map((feature) => {
+      const [longitude, latitude] = feature.geometry.coordinates;
+      const latRadius = cellRadius / metersPerDegree;
+      const lonRadius = latRadius / Math.cos(latitude * Math.PI / 180);
+      const ring = Array.from({ length: 6 }, (_, index) => {
+        const angle = index * Math.PI / 3;
+        return [longitude + lonRadius * Math.cos(angle), latitude + latRadius * Math.sin(angle)];
+      });
+      ring.push(ring[0]);
+      return { ...feature, geometry: { type: "Polygon", coordinates: [ring] } };
+    }),
+  };
+}
+
+function addSquareIcon(map) {
   const size = 32;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const dx = Math.abs(x - (size - 1) / 2);
       const dy = Math.abs(y - (size - 1) / 2);
-      const distance = diamond ? (dx + dy) / Math.SQRT2 - 6 : Math.max(dx, dy) - 6;
+      const distance = Math.max(dx, dy) - 6;
       // Match MapLibre's signed-distance-field cutoff, leaving room for the outline.
       data[(y * size + x) * 4 + 3] = Math.max(0, Math.min(255, 191 - distance * 32));
     }
   }
-  map.addImage(name, { width: size, height: size, data }, { sdf: true });
+  map.addImage("intel-square", { width: size, height: size, data }, { sdf: true });
 }
 
 function extendBounds(bounds, coordinates) {
@@ -190,23 +206,48 @@ function renderKpis(panel, region, { manifest }) {
 
 export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed, cascade, status, legend }) {
   let map;
-  let active = false;
-  let installed = false;
+  const mastLayer = createTowerLayer("intel-masts");
+  let masts = [];
   let request = 0;
   let regionData;
   let bounds;
 
+  const mastHeight = ({ properties }) => mastHeights[properties.risk_tier] ?? mastHeights.Low;
+
+  // Custom layers have no rendered features to query. Test the projected tower
+  // from its ground anchor to its beacon so the upper mesh stays clickable at high zoom.
+  function mastNearPoint(point) {
+    let closest;
+    let closestDistance = 10;
+    for (const mast of masts) {
+      const base = map.project(mast.coordinates);
+      const top = mastLayer.projectBeacon(mast.id) ?? base;
+      const dx = top.x - base.x;
+      const dy = top.y - base.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const fraction = lengthSquared
+        ? Math.max(0, Math.min(1, ((point.x - base.x) * dx + (point.y - base.y) * dy) / lengthSquared))
+        : 0;
+      const distance = Math.hypot(point.x - base.x - fraction * dx, point.y - base.y - fraction * dy);
+      if (distance < closestDistance) {
+        closest = mast;
+        closestDistance = distance;
+      }
+    }
+    return closest;
+  }
+
   function updateVisibility() {
-    if (!installed) return;
+    if (!map) return;
     for (const layer of layers) {
-      const visible = active && regionData && (layer.source !== "flood_extent" || observed.checked);
+      const visible = regionData && (layer.source !== "flood_extent" || observed.checked);
       map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
     }
   }
 
   function fitRegion() {
     if (bounds && !bounds.isEmpty()) {
-      map.fitBounds(bounds, { padding: 56, maxZoom: 14, pitch: 0, bearing: 0, duration: 750 });
+      map.fitBounds(bounds, { padding: 56, maxZoom: 14, pitch: regionPitch, bearing: 0, duration: 750 });
     }
   }
 
@@ -217,7 +258,18 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
     const { region, manifest, collections } = regionData;
     collections.forEach((collection, i) => {
       const name = layerNames[i];
-      const data = name === "power_grid_scored" ? powerMarkers(collection) : collection;
+      if (name === "physical_masts") {
+        masts = collection.features.filter(({ geometry }) => geometry?.type === "Point").map((feature, index) => ({
+          id: index,
+          coordinates: feature.geometry.coordinates,
+          properties: feature.properties,
+        }));
+        mastLayer.setTowers(masts, mastHeight, ({ properties }) => tiers[properties.risk_tier] ?? "#8a94a6");
+        return;
+      }
+      let data = collection;
+      if (name === "power_grid_scored") data = powerMarkers(collection);
+      if (name === "cell_points") data = hexagonCells(collection);
       map.getSource(`intel-${name}`).setData(data);
     });
     bounds = regionBounds(collections);
@@ -233,6 +285,9 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
     map?.stop();
     regionData = undefined;
     bounds = undefined;
+    masts = [];
+    map?.getCanvas().style.setProperty("cursor", "");
+    if (map) mastLayer.setTowers(masts, mastHeight);
     updateVisibility();
     kpiPanel.replaceChildren();
     rightPanel.replaceChildren();
@@ -255,16 +310,6 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
   }
 
   async function enter() {
-    if (active) return;
-    active = true;
-    legend.hidden = true;
-    kpiPanel.replaceChildren();
-    rightPanel.replaceChildren();
-    if (isMockMode()) {
-      status.textContent = "Switch to API mode to load Flood Intel data.";
-      return;
-    }
-
     const legendList = node("ul");
     for (const [tier, color] of Object.entries(tiers)) {
       const item = node("li");
@@ -274,19 +319,10 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
       legendList.append(item);
     }
     legend.replaceChildren(node("h4", "Flood Intel risk tiers"), legendList,
-      node("p", "Circles are cell centroids. Diamonds are physical masts.", "map-legend-note"));
-    legend.hidden = false;
-
-    if (regionSelect.options.length > 1) {
-      if (regionSelect.value) await loadRegion(regionSelect.value);
-      else status.textContent = "Select a region to load Flood Intel data.";
-      return;
-    }
-    const currentRequest = ++request;
+      node("p", "Hexagons mark cells. Lattice towers mark physical masts. Height represents risk.", "map-legend-note"));
     status.textContent = "Loading regions…";
     try {
       const { regions } = await listRegions();
-      if (currentRequest !== request) return;
       for (const { id, name } of regions) {
         regionSelect.add(new Option(id === "grecia" ? `Greece · ${name}` : name, id));
       }
@@ -295,14 +331,13 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
       if (regionSelect.value) await loadRegion(regionSelect.value);
       else status.textContent = "No regions available.";
     } catch (error) {
-      if (currentRequest !== request) return;
-      status.textContent = "Could not load regions. Reopen Flood Intel to retry.";
+      status.textContent = "Could not load regions. Reload the page to retry.";
       console.error(error);
     }
   }
 
   regionSelect.addEventListener("change", () => {
-    if (active && regionSelect.value) loadRegion(regionSelect.value);
+    if (regionSelect.value) loadRegion(regionSelect.value);
   });
   observed.addEventListener("change", updateVisibility);
   cascade.addEventListener("change", () => {
@@ -311,45 +346,35 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
 
   return {
     enter,
-    leave() {
-      active = false;
-      ++request;
-      regionData = undefined;
-      bounds = undefined;
-      status.textContent = "";
-      legend.hidden = false;
-      updateVisibility();
-    },
     fitRegion,
     attachMap(instance) {
       map = instance;
-      addIcon(map, "intel-square", false);
-      addIcon(map, "intel-diamond", true);
-      for (const name of layerNames) {
+      addSquareIcon(map);
+      for (const name of new Set(layers.map(({ source }) => source))) {
         map.addSource(`intel-${name}`, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       }
       for (const layer of layers) {
         map.addLayer({ ...layer, source: `intel-${layer.source}`, layout: { ...layer.layout, visibility: "none" } });
       }
-      installed = true;
+      map.addLayer(mastLayer);
       if (cascade.value) map.setFilter(cascadeId, ["==", ["get", "risk_tier"], cascade.value]);
-      if (active && regionData) {
+      if (regionData) {
         drawRegion();
         status.textContent = "";
       }
-      for (const id of [cellId, mastId]) {
-        map.on("click", id, (event) => {
-          if (!active || !regionData) return;
-          if (id === cellId && map.queryRenderedFeatures(event.point, { layers: [mastId] }).length) return;
-          renderDetail(rightPanel, event.features?.[0]?.properties ?? {});
-        });
-        map.on("mouseenter", id, () => {
-          if (active) map.getCanvas().style.cursor = "pointer";
-        });
-        map.on("mouseleave", id, () => {
-          if (active) map.getCanvas().style.cursor = "";
-        });
-      }
+      map.on("click", cellId, (event) => {
+        if (regionData && !mastNearPoint(event.point)) {
+          renderDetail(rightPanel, event.features[0].properties);
+        }
+      });
+      map.on("click", (event) => {
+        const mast = mastNearPoint(event.point);
+        if (mast) renderDetail(rightPanel, mast.properties);
+      });
+      map.on("mousemove", (event) => {
+        const cell = regionData && map.queryRenderedFeatures(event.point, { layers: [cellId] }).length;
+        map.getCanvas().style.cursor = mastNearPoint(event.point) || cell ? "pointer" : "";
+      });
     },
   };
 }

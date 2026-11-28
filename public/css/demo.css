@@ -44,36 +44,6 @@ body.command-body {
   height: 20px;
 }
 
-.view-switch {
-  display: inline-flex;
-  padding: 4px;
-  gap: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-glass-soft);
-  border: 1px solid var(--surface-border);
-}
-
-.view-switch button {
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 0.5em 1.2em;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-small);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.view-switch button.is-active {
-  background: var(--accent-ice);
-  color: var(--text-on-accent);
-}
-
-.view-switch button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .command-meta {
   display: flex;
   align-items: center;
@@ -92,12 +62,17 @@ body.command-body {
   font-size: var(--text-small);
 }
 
-/* Main 3-column layout */
+.scenario-select option {
+  background: var(--bg-midnight);
+  color: var(--text-primary);
+}
+
+/* Map and detail panel */
 
 .command-main {
   flex: 1;
   display: grid;
-  grid-template-columns: 280px 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   min-height: 0;
 }
 
@@ -107,11 +82,6 @@ body.command-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.command-panel.left {
-  border-right: 1px solid var(--surface-border);
-  background: var(--bg-midnight);
 }
 
 .command-panel.right {
@@ -147,40 +117,6 @@ body.command-body {
   color: var(--text-tertiary);
 }
 
-/* Asset list */
-
-.asset-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.asset-list button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-glass-soft);
-  border: 1px solid transparent;
-  color: var(--text-primary);
-  font-size: var(--text-small);
-  text-align: left;
-  cursor: pointer;
-}
-
-.asset-list button.is-selected {
-  border-color: var(--accent-ice);
-  background: var(--surface-glass);
-}
-
-/* Risk / telemetry / recovery lists */
-
 .kv-row {
   display: flex;
   justify-content: space-between;
@@ -195,140 +131,6 @@ body.command-body {
   border-bottom: none;
 }
 
-.event-log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.event-log li {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-glass-soft);
-  font-size: var(--text-caption);
-  color: var(--text-secondary);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.event-log .event-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-/* Recover controls */
-
-.crew-control {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.crew-control input[type="range"] {
-  --fill: 0%;
-  flex: 1;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  appearance: none;
-  accent-color: var(--accent-ice);
-  height: 4px;
-  background: transparent;
-  outline: none;
-}
-
-.crew-control input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(
-    to right,
-    var(--accent-ice) var(--fill),
-    var(--surface-border-strong) var(--fill)
-  );
-}
-
-.crew-control input[type="range"]::-moz-range-track {
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-border-strong);
-}
-
-.crew-control input[type="range"]::-moz-range-progress {
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-ice);
-}
-
-.crew-control input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  margin-top: -7px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--accent-ice);
-  border: 2px solid var(--bg-midnight);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
-
-.crew-control input[type="range"]::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--accent-ice);
-  border: 2px solid var(--bg-midnight);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
-
-.strategy-compare {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-}
-
-.strategy-compare .strategy-card {
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface-glass-soft);
-  border: 1px solid var(--surface-border);
-}
-
-.strategy-compare .strategy-card h5 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-caption);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-}
-
-.strategy-compare .big-number {
-  font-family: var(--font-display);
-  font-size: var(--text-h2);
-  color: var(--accent-ice);
-}
-
-/* Freshness / mock indicator bar */
-
-.command-statusbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--surface-border);
-  background: var(--bg-midnight);
-  font-size: var(--text-caption);
-  color: var(--text-tertiary);
-}
-
 @media (max-width: 1024px) {
   .command-main {
     grid-template-columns: 1fr;
@@ -336,7 +138,6 @@ body.command-body {
     overflow-y: auto;
   }
 
-  .command-panel.left,
   .command-panel.right {
     border: none;
     border-top: 1px solid var(--surface-border);
@@ -345,13 +146,6 @@ body.command-body {
   body.command-body {
     overflow: auto;
   }
-}
-
-#intel-controls[hidden],
-#intel-status[hidden],
-#map-state[hidden],
-#left-panel[hidden] {
-  display: none;
 }
 
 #intel-controls {
@@ -416,12 +210,6 @@ body.command-body {
   margin: 0;
   color: var(--accent-ice);
   font: 600 var(--text-h3) var(--font-display);
-}
-
-@media (min-width: 1025px) {
-  .command-main.is-intel {
-    grid-template-columns: minmax(0, 1fr) 340px;
-  }
 }
 
 @media (max-width: 680px) {

@@ -6,7 +6,7 @@
   <title>Aegis Command — Aegis Vector</title>
   <meta
     name="description"
-    content="Aegis Command: infrastructure risk, telemetry integrity and recovery planning for the Aegis Vector platform."
+    content="Aegis Command: regional flood and infrastructure risk intelligence for the Aegis Vector platform."
   />
   <link
     rel="icon"
@@ -32,36 +32,19 @@
       Aegis Command
     </a>
 
-    <nav class="view-switch" role="group" aria-label="View">
-      <button type="button" data-view="watch" class="is-active" disabled>Watch</button>
-      <button type="button" data-view="trust" disabled>Trust</button>
-      <button type="button" data-view="recover" disabled>Recover</button>
-      <button type="button" data-view="intel" disabled>Flood Intel</button>
-    </nav>
-
     <div class="command-meta">
-      <select class="scenario-select" id="scenario-select" aria-label="Scenario"></select>
-      <select class="scenario-select" id="intel-region" aria-label="Flood Intel region" hidden disabled>
-        <option value="">Select region</option>
-      </select>
-      <span class="badge-simulated" id="mode-badge"><span class="status-dot"></span>Mock data</span>
+      <select class="scenario-select" id="intel-region" aria-label="Flood Intel region" disabled></select>
       <button class="btn btn-ghost" id="reset-btn" type="button">Reset</button>
     </div>
   </header>
 
-  <section id="intel-kpis" aria-label="Regional indicators" hidden></section>
+  <section id="intel-kpis" aria-label="Regional indicators"></section>
 
-  <main class="command-main" id="command-main">
-    <section class="command-panel left" id="left-panel" aria-label="Scenario and assets"></section>
+  <main class="command-main">
 
     <section class="command-map-wrap">
       <div class="map-canvas" id="command-map"></div>
-      <div class="map-mode-switch" id="layer-toggle-wrap">
-        <label style="display:flex; align-items:center; gap:8px; padding:0 14px; color:var(--text-secondary); font-size:var(--text-small);">
-          <input type="checkbox" id="hazard-toggle" checked /> Hazard layer
-        </label>
-      </div>
-      <div class="map-mode-switch" id="intel-controls" hidden>
+      <div class="map-mode-switch" id="intel-controls">
         <label><input type="checkbox" id="intel-observed" checked /> Observed Flood</label>
         <select class="scenario-select" id="intel-cascade-tier" aria-label="Cascade risk tier">
           <option value="">Cascade: all tiers</option>
@@ -72,17 +55,11 @@
         </select>
       </div>
       <div class="map-legend" id="command-legend"></div>
-      <div class="map-state" id="map-state"></div>
-      <div class="intel-status" id="intel-status" role="status" hidden></div>
+      <div class="intel-status" id="intel-status" role="status"></div>
     </section>
 
     <section class="command-panel right" id="right-panel" aria-label="Operational detail"></section>
   </main>
-
-  <footer class="command-statusbar">
-    <span id="freshness-indicator">Loading…</span>
-    <span>Aegis Command — demo build, backend integration pending</span>
-  </footer>
 
   <script
     src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
