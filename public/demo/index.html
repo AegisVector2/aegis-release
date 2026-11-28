@@ -36,16 +36,22 @@
       <button type="button" data-view="watch" class="is-active" disabled>Watch</button>
       <button type="button" data-view="trust" disabled>Trust</button>
       <button type="button" data-view="recover" disabled>Recover</button>
+      <button type="button" data-view="intel" disabled>Flood Intel</button>
     </nav>
 
     <div class="command-meta">
       <select class="scenario-select" id="scenario-select" aria-label="Scenario"></select>
+      <select class="scenario-select" id="intel-region" aria-label="Flood Intel region" hidden disabled>
+        <option value="">Select region</option>
+      </select>
       <span class="badge-simulated" id="mode-badge"><span class="status-dot"></span>Mock data</span>
       <button class="btn btn-ghost" id="reset-btn" type="button">Reset</button>
     </div>
   </header>
 
-  <main class="command-main">
+  <section id="intel-kpis" aria-label="Regional indicators" hidden></section>
+
+  <main class="command-main" id="command-main">
     <section class="command-panel left" id="left-panel" aria-label="Scenario and assets"></section>
 
     <section class="command-map-wrap">
@@ -55,8 +61,19 @@
           <input type="checkbox" id="hazard-toggle" checked /> Hazard layer
         </label>
       </div>
+      <div class="map-mode-switch" id="intel-controls" hidden>
+        <label><input type="checkbox" id="intel-observed" checked /> Observed Flood</label>
+        <select class="scenario-select" id="intel-cascade-tier" aria-label="Cascade risk tier">
+          <option value="">Cascade: all tiers</option>
+          <option value="Low">Cascade: Low</option>
+          <option value="Medium">Cascade: Medium</option>
+          <option value="High">Cascade: High</option>
+          <option value="Critical">Cascade: Critical</option>
+        </select>
+      </div>
       <div class="map-legend" id="command-legend"></div>
       <div class="map-state" id="map-state"></div>
+      <div class="intel-status" id="intel-status" role="status" hidden></div>
     </section>
 
     <section class="command-panel right" id="right-panel" aria-label="Operational detail"></section>

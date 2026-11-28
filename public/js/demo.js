@@ -10,6 +10,7 @@ import {
   getRecoverStatus,
   getRecoverCompare,
 } from "./services/recovery.js";
+import { createFloodIntel } from "./flood-intel.js";
 import { createTowerLayer } from "./tower-layer.js";
 
 // critical/unknown only ever appear with the real backend (classify_risk in
@@ -31,10 +32,21 @@ const state = {
 
 let map;
 let towerLayer;
+let scenarioCamera;
 
 function el(id) {
   return document.getElementById(id);
 }
+
+const floodIntel = createFloodIntel({
+  kpiPanel: el("intel-kpis"),
+  rightPanel: el("right-panel"),
+  regionSelect: el("intel-region"),
+  observed: el("intel-observed"),
+  cascade: el("intel-cascade-tier"),
+  status: el("intel-status"),
+  legend: el("command-legend"),
+});
 
 function setMapState(html) {
   el("map-state").innerHTML = html;
@@ -173,7 +185,8 @@ class ResetViewControl {
     button.innerHTML =
       '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true" style="display:block;margin:auto;"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
     button.addEventListener("click", () => {
-      this._map.easeTo({ ...MAP_DEFAULT_VIEW, duration: 600 });
+      if (state.view === "intel") floodIntel.fitRegion();
+      else this._map.easeTo({ ...MAP_DEFAULT_VIEW, duration: 600 });
     });
     this._container.appendChild(button);
     return this._container;
@@ -250,30 +263,38 @@ function initMap() {
     // click/mouseenter/mouseleave events don't fire for it, so hit-test in
     // screen space against each asset's projected position instead.
     map.on("click", (e) => {
+      if (state.view === "intel") return;
       const asset = assetNearPoint(e.point);
       if (asset) selectAsset(asset.id);
     });
     map.on("mousemove", (e) => {
+      if (state.view === "intel") return;
       map.getCanvas().style.cursor = assetNearPoint(e.point) ? "pointer" : "";
     });
 
     applyViewToMap();
+    floodIntel.attachMap(map);
   });
 
   map.on("error", (e) => console.error("MapLibre error", e?.error));
 }
 
 function applyViewToMap() {
+  el("layer-toggle-wrap").style.display = state.view === "watch" ? "block" : "none";
   if (!map || !towerLayer) return;
-  towerLayer.setTowers(state.assets, towerHeightFor, towerColorFor);
-  map.getSource("command-assets-markers").setData(assetMarkersToGeoJSON(state.assets));
+  const showScenario = state.view !== "intel";
+  const scenarioVisibility = showScenario ? "visible" : "none";
+  map.setLayoutProperty("command-assets-towers", "visibility", scenarioVisibility);
+  map.setLayoutProperty("command-assets-markers", "visibility", scenarioVisibility);
+  if (showScenario) {
+    towerLayer.setTowers(state.assets, towerHeightFor, towerColorFor);
+    map.getSource("command-assets-markers").setData(assetMarkersToGeoJSON(state.assets));
+  }
 
   const showHazards = state.view === "watch" && el("hazard-toggle")?.checked;
   const visibility = showHazards ? "visible" : "none";
   map.setLayoutProperty("command-hazards-fill", "visibility", visibility);
   map.setLayoutProperty("command-hazards-outline", "visibility", visibility);
-
-  el("layer-toggle-wrap").style.display = state.view === "watch" ? "block" : "none";
 }
 
 // --- Rendering ---
@@ -528,10 +549,37 @@ function selectAsset(id) {
 }
 
 function setView(view) {
+  const wasIntel = state.view === "intel";
+  const isIntel = view === "intel";
+  if (wasIntel && isIntel) return;
   state.view = view;
   document.querySelectorAll(".view-switch button").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.view === view);
   });
+  el("scenario-select").hidden = isIntel;
+  el("intel-region").hidden = !isIntel || isMockMode();
+  el("intel-controls").hidden = !isIntel || isMockMode();
+  el("intel-status").hidden = !isIntel;
+  el("intel-kpis").hidden = !isIntel;
+  el("left-panel").hidden = isIntel;
+  el("command-main").classList.toggle("is-intel", isIntel);
+  if (wasIntel || isIntel) map?.resize();
+  el("map-state").hidden = isIntel;
+  if (isIntel) {
+    if (map) {
+      scenarioCamera = {
+        center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(),
+      };
+      map.getCanvas().style.cursor = "";
+    }
+    applyViewToMap();
+    floodIntel.enter();
+    return;
+  }
+  if (wasIntel) {
+    floodIntel.leave();
+    if (scenarioCamera) map.jumpTo(scenarioCamera);
+  }
   renderLeftPanel();
   applyViewToMap();
   el("command-legend").innerHTML = legendFor(view);
@@ -553,7 +601,7 @@ function wireControls() {
     state.crewCount = 3;
     el("hazard-toggle").checked = true;
     setView("watch");
-    loadScenario(state.scenarioId);
+    if (state.scenarioId) loadScenario(state.scenarioId);
   });
 }
 
@@ -569,6 +617,7 @@ async function main() {
   } else {
     setMapError("No scenarios available.");
   }
+  document.querySelector('[data-view="intel"]').disabled = false;
 }
 
 main();
