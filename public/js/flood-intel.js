@@ -1,5 +1,7 @@
 import { createTowerLayer } from "./tower-layer.js";
-import { listRegions, getRegionManifest, getRegionLayer } from "./services/regions.js";
+import {
+  listRegions, getRegionManifest, getRegionLayer, getRegionForecast, getForecastInfo, runRegionForecast,
+} from "./services/regions.js";
 
 const tiers = { Low: "#16a34a", Medium: "#eab308", High: "#f97316", Critical: "#dc2626" };
 // 48x the real-world-scale lattice tower, since buildTowerMesh() derives every
@@ -10,7 +12,10 @@ const cellHeights = { Low: 50, Medium: 130, High: 230, Critical: 350 };
 const cellRadius = 95; // metres
 const metersPerDegree = 111_195;
 const regionPitch = 45;
-const tierColor = ["match", ["get", "risk_tier"], ...Object.entries(tiers).flat(), "#8a94a6"];
+function tierColorFor(property) {
+  return ["match", ["get", property], ...Object.entries(tiers).flat(), "#8a94a6"];
+}
+const tierColor = tierColorFor("risk_tier");
 const floodColor = "#0284c7";
 const powerColor = ["case", ["==", ["get", "flood_intersects_extent"], true], "#dc2626",
   ["interpolate", ["linear"], ["number", ["get", "power_flood_prob"], 0], 0, "#16a34a", 1, "#dc2626"]];
@@ -19,6 +24,9 @@ const layerNames = [
   "cascade_links", "cell_points", "physical_masts",
 ];
 const cascadeId = "intel-cascade";
+const forecastId = "intel-forecast";
+const forecastSource = "forecast_flood_zones";
+const emptyCollection = { type: "FeatureCollection", features: [] };
 const cellId = "intel-cells";
 const point = ["==", ["geometry-type"], "Point"];
 
@@ -27,6 +35,13 @@ const layers = [
     "fill-color": ["match", ["get", "zone_tier"], "Medium", "#f59e0b", "High", "#f97316", "Critical", "#dc2626", "#f59e0b"],
     "fill-opacity": 0.35,
   } },
+  // Next-day forecast from aegis-model/forecast.py. Low hexes are left out to keep the map readable.
+  { id: forecastId, source: forecastSource, type: "fill",
+    filter: ["!=", ["get", "zone_tier"], "Low"],
+    paint: { "fill-color": tierColorFor("zone_tier"), "fill-opacity": 0.5 } },
+  { id: "intel-forecast-outline", source: forecastSource, type: "line",
+    filter: ["!=", ["get", "zone_tier"], "Low"],
+    paint: { "line-color": tierColorFor("zone_tier"), "line-width": 0.6, "line-opacity": 0.9 } },
   { id: "intel-observed-fill", source: "flood_extent", type: "fill",
     paint: { "fill-color": floodColor, "fill-opacity": 0.16 } },
   { id: "intel-observed-outline", source: "flood_extent", type: "line",
@@ -207,7 +222,67 @@ function renderKpis(panel, region, { manifest }) {
   panel.replaceChildren(cards.children.length ? cards : node("p", "No regional indicators available."));
 }
 
-export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed, cascade, status, legend }) {
+function renderForecast(panel, forecast) {
+  if (!forecast) return;
+  const aois = forecast.aois ?? [];
+  const area = forecast.tier_area_km2 ?? {};
+  const maxOf = (pick) => aois.length ? Math.max(...aois.map(pick)) : undefined;
+  const regime = maxOf((a) => a.weather_matched?.regime ?? a.weather_matched?.storm_intensity ?? -Infinity);
+  const fields = [
+    ["High + critical zones", `${display((area.High ?? 0) + (area.Critical ?? 0))} km²`],
+    ["Mean flood probability", percent(forecast.mean_prob)],
+    ["Max 7-day rainfall", `${display(maxOf((a) => a.weather.era5_precip_7d_mm))} mm`],
+    ["Max river vs. baseline", `×${display(maxOf((a) => a.weather.glofas_anomaly_ratio))}`],
+    ["Weather: dry −1 … flood +1", Number.isFinite(regime) ? `${regime > 0 ? "+" : ""}${display(regime)}` : "—"],
+  ];
+  const wrap = node("div", null, "intel-forecast-block");
+  wrap.append(node("h4", `Next-day forecast · ${forecast.target_date}`, "intel-forecast-title"));
+  const cards = node("dl", null, "intel-kpi-grid");
+  for (const [label, value] of fields) {
+    const card = node("div", null, "intel-kpi intel-kpi-forecast");
+    card.append(node("dt", label), node("dd", value));
+    cards.append(card);
+  }
+  wrap.append(cards);
+  const v = forecast.validation;
+  if (v) {
+    wrap.append(node("p", `Compared with the real Copernicus flood map (${display(v.points)} points; `
+      + "this day was part of the model's training data, so it is a sanity check, not a test of accuracy): "
+      + `AUC ${display(v.auc)} · flooded points ${percent(v.flooded_mean_prob)} vs dry ${percent(v.dry_mean_prob)} · `
+      + `at 50% caught ${percent(v.recall_at_50)} of flooded points, ${percent(v.false_alarm_at_50)} false alarms.`,
+      "intel-forecast-check"));
+  }
+  panel.append(wrap);
+}
+
+function renderForecastDetail(panel, properties, forecast) {
+  const section = node("section", null, "glass-panel panel-block intel-detail");
+  const badge = node("span", `${properties.zone_tier} · ${percent(properties.forecast_prob)}`, "intel-chip");
+  badge.style.borderColor = tiers[properties.zone_tier] ?? "#8a94a6";
+  section.append(node("h3", "Forecast flood zone"), badge,
+    node("p", `Predicted for ${forecast?.target_date ?? "the next day"} by the v4 flood ensemble.`));
+  const rows = [
+    ["Mean probability", percent(properties.forecast_prob)],
+    ["Max probability", percent(properties.forecast_prob_max)],
+    ["Sample points", display(properties.sample_points)],
+    ["Flood area (AOI)", display(properties.aoi)],
+    ["Weather source", (forecast?.weather_source ?? []).join(", ") || "—"],
+  ];
+  const list = node("dl");
+  for (const [label, value] of rows) {
+    const row = node("div", null, "kv-row");
+    row.append(node("dt", label), node("dd", value));
+    list.append(row);
+  }
+  section.append(list);
+  panel.replaceChildren(section);
+}
+
+export function createFloodIntel({
+  kpiPanel, rightPanel, regionSelect, observed, forecastToggle, runPreset, runDate, runButton, runResult, runCard,
+  cascade, status, legend,
+}) {
+  let forecastInfo;
   let map;
   const mastLayer = createTowerLayer("intel-masts");
   let masts = [];
@@ -243,7 +318,8 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
   function updateVisibility() {
     if (!map) return;
     for (const layer of layers) {
-      const visible = regionData && (layer.source !== "flood_extent" || observed.checked);
+      const visible = regionData && (layer.source !== "flood_extent" || observed.checked)
+        && (layer.source !== forecastSource || (forecastToggle.checked && regionData.forecast));
       map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
     }
   }
@@ -258,7 +334,8 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
 
   function drawRegion() {
     if (!map || !regionData) return;
-    const { region, manifest, collections } = regionData;
+    const { region, manifest, collections, forecast, forecastZones } = regionData;
+    map.getSource(`intel-${forecastSource}`).setData(forecastZones ?? emptyCollection);
     collections.forEach((collection, i) => {
       const name = layerNames[i];
       if (name === "physical_masts") {
@@ -277,6 +354,8 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
     });
     bounds = regionBounds(collections);
     renderKpis(kpiPanel, region, manifest);
+    renderForecast(kpiPanel, forecast);
+    showOutcome(forecast);
     map.resize();
     showPrompt();
     updateVisibility();
@@ -296,12 +375,16 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
     rightPanel.replaceChildren();
     status.textContent = "Loading regional layers…";
     try {
-      const [manifest, ...collections] = await Promise.all([
+      // The forecast is optional: a region still loads if forecast.py has not run yet.
+      const optional = (promise) => promise.catch((error) => (error.status === 404 ? null : Promise.reject(error)));
+      const [manifest, forecast, forecastZones, ...collections] = await Promise.all([
         getRegionManifest(region),
+        optional(getRegionForecast(region)),
+        optional(getRegionLayer(region, forecastSource)),
         ...layerNames.map((layer) => getRegionLayer(region, layer)),
       ]);
       if (currentRequest !== request) return;
-      regionData = { region, manifest, collections };
+      regionData = { region, manifest, collections, forecast, forecastZones };
       drawRegion();
       status.textContent = map ? "" : "Loading map…";
     } catch (error) {
@@ -322,7 +405,8 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
       legendList.append(item);
     }
     legend.replaceChildren(node("h4", "Flood Intel risk tiers"), legendList,
-      node("p", "Hexagons mark cells. Lattice towers mark physical masts. Height represents risk.", "map-legend-note"));
+      node("p", "Hexagons mark cells. Lattice towers mark physical masts. Height represents risk. "
+        + "Flat coloured hexes are the next-day flood forecast.", "map-legend-note"));
     status.textContent = "Loading regions…";
     try {
       const { regions } = await listRegions();
@@ -341,8 +425,98 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
 
   regionSelect.addEventListener("change", () => {
     if (regionSelect.value) loadRegion(regionSelect.value);
+    applyPreset();
+  });
+
+  // ---- Run the flood model from the site --------------------------------
+  function applyPreset() {
+    if (!forecastInfo) return;
+    const event = forecastInfo.events[regionSelect.value];
+    const preset = runPreset.value;
+    if (preset === "tomorrow") runDate.value = forecastInfo.tomorrow;
+    if (preset === "flood" && event) runDate.value = event.flood;
+    if (preset === "dry" && event) runDate.value = event.dry;
+    runDate.hidden = preset !== "custom";
+  }
+
+  // Explains a forecast in plain words. The flood pattern comes from terrain;
+  // the day's weather only decides how strongly it is switched on.
+  function showOutcome(forecast) {
+    if (!forecast) {
+      runResult.replaceChildren(node("p", "No forecast yet. Pick a date and run the model."));
+      return;
+    }
+    const regimes = (forecast.aois ?? []).map((a) => a.weather_matched?.regime ?? a.weather_matched?.storm_intensity)
+      .filter(Number.isFinite);
+    const r = regimes.length ? Math.max(...regimes) : null;
+    const area = forecast.tier_area_km2 ?? {};
+    const zones = (area.Medium ?? 0) + (area.High ?? 0) + (area.Critical ?? 0);
+    const label = r == null ? "unknown" : r <= -0.5 ? "dry, like a normal day" : r < 0.1 ? "wetter than normal"
+      : r < 0.6 ? "close to flood conditions" : "flood conditions";
+
+    const gauge = node("div", null, "intel-gauge");
+    const marker = node("i");
+    marker.style.left = `${r == null ? 0 : Math.max(0, Math.min(100, (r + 1) * 50))}%`;
+    gauge.append(marker);
+    const ends = node("div", null, "intel-gauge-ends");
+    ends.append(node("span", "Dry day"), node("span", "Flood day"));
+
+    const verdict = zones > 0
+      ? `${display(zones)} km² of medium-to-critical flood zones (${display((area.High ?? 0) + (area.Critical ?? 0))} km² high or critical).`
+      : "No flood zones: every area is low risk, so nothing is drawn on the map.";
+    runResult.replaceChildren(
+      node("p", `${forecast.target_date}: weather is ${label}${r == null ? "" : ` (${r > 0 ? "+" : ""}${display(r)})`}.`, "intel-run-headline"),
+      gauge, ends, node("p", verdict),
+    );
+  }
+
+  async function runModel() {
+    const region = regionSelect.value;
+    if (!region || !regionData) return;
+    const date = runDate.value || forecastInfo?.tomorrow;
+    runButton.disabled = true;
+    runButton.textContent = "Running…";
+    const started = performance.now();
+    const tick = setInterval(() => {
+      runResult.replaceChildren(node("p", `Fetching weather for ${date} and running the model… ${((performance.now() - started) / 1000).toFixed(1)} s`));
+    }, 100);
+    try {
+      const { summary, zones } = await runRegionForecast(region, date);
+      if (regionData?.region !== region) return;
+      regionData.forecast = summary;
+      regionData.forecastZones = zones;
+      forecastToggle.checked = true;
+      map?.getSource(`intel-${forecastSource}`).setData(zones);
+      renderKpis(kpiPanel, region, regionData.manifest);
+      renderForecast(kpiPanel, summary);
+      updateVisibility();
+      clearInterval(tick);
+      showOutcome(summary);
+    } catch (error) {
+      clearInterval(tick);
+      runResult.replaceChildren(node("p", `Model run failed: ${error.message}`, "intel-run-error"));
+      console.error(error);
+    } finally {
+      clearInterval(tick);
+      runButton.disabled = false;
+      runButton.textContent = "Run model";
+    }
+  }
+
+  runPreset.addEventListener("change", applyPreset);
+  runButton.addEventListener("click", runModel);
+  // The card only appears when a backend that can run the model answers
+  // (the static Cloudflare deployment cannot run Python).
+  getForecastInfo().then((info) => {
+    forecastInfo = info;
+    runDate.max = info.max_date;
+    applyPreset();
+    runCard.hidden = false;
+  }).catch(() => {
+    runCard.hidden = true;
   });
   observed.addEventListener("change", updateVisibility);
+  forecastToggle.addEventListener("change", updateVisibility);
   cascade.addEventListener("change", () => {
     map?.setFilter(cascadeId, cascade.value ? ["==", ["get", "risk_tier"], cascade.value] : null);
   });
@@ -372,7 +546,13 @@ export function createFloodIntel({ kpiPanel, rightPanel, regionSelect, observed,
       });
       map.on("click", (event) => {
         const mast = mastNearPoint(event.point);
-        if (mast) renderDetail(rightPanel, mast.properties);
+        if (mast) {
+          renderDetail(rightPanel, mast.properties);
+          return;
+        }
+        if (!regionData || map.queryRenderedFeatures(event.point, { layers: [cellId] }).length) return;
+        const [zone] = map.getLayer(forecastId) ? map.queryRenderedFeatures(event.point, { layers: [forecastId] }) : [];
+        if (zone) renderForecastDetail(rightPanel, zone.properties, regionData.forecast);
       });
       map.on("mousemove", (event) => {
         const cell = regionData && map.queryRenderedFeatures(event.point, { layers: [cellId] }).length;

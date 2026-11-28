@@ -21,6 +21,26 @@ async function getJSON(url) {
   return res.json();
 }
 
+export async function realPost(path, body) {
+  let res;
+  try {
+    res = await fetch(`${REAL_BASE}/api${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    throw new Error(`Network error: ${err.message}`);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.detail ?? `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
 export async function realGet(path) {
   return getJSON(`${REAL_BASE}/api${path}`);
 }

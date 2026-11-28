@@ -218,6 +218,175 @@ body.command-body {
   }
 }
 
+.intel-forecast-title {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.intel-forecast-check {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+/* Flood model run card (bottom-right of the map, clear of the attribution) */
+.intel-run-card {
+  position: absolute;
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + 22px);
+  z-index: 6;
+  width: min(300px, calc(100% - 2 * var(--space-4)));
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(var(--blur-sm));
+  -webkit-backdrop-filter: blur(var(--blur-sm));
+}
+
+.intel-run-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.intel-run-card h3 {
+  margin: 0;
+  font: 600 var(--text-body) var(--font-display);
+  color: var(--text-primary);
+}
+
+.intel-run-card header span {
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.intel-run-card[hidden] {
+  display: none;
+}
+
+.intel-run-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.intel-run-fields select,
+.intel-run-fields input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.4rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--surface-border);
+  background: var(--bg-midnight);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-small);
+}
+
+.intel-run-fields input[hidden] {
+  display: none;
+}
+
+.intel-run-card .intel-run-button {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-ice);
+  color: var(--text-on-accent);
+  font: 600 var(--text-body) var(--font-display);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(127, 212, 255, 0.28);
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out),
+    opacity var(--motion-fast) var(--ease-out);
+}
+
+.intel-run-card .intel-run-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(127, 212, 255, 0.4);
+}
+
+.intel-run-card .intel-run-button:focus-visible {
+  outline: 2px solid var(--accent-ice);
+  outline-offset: 3px;
+}
+
+.intel-run-card .intel-run-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.intel-run-result {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.intel-run-result p {
+  margin: 0;
+}
+
+.intel-run-headline {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.intel-run-error {
+  color: #fca5a5;
+}
+
+.intel-gauge {
+  position: relative;
+  height: 6px;
+  margin-top: var(--space-1);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #16a34a, #eab308 55%, #dc2626);
+}
+
+.intel-gauge i {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
+}
+
+.intel-gauge-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+@media (max-width: 680px) {
+  .intel-run-card {
+    position: static;
+    width: auto;
+    margin: var(--space-3);
+  }
+}
+
+.intel-kpi-forecast {
+  border-color: rgba(249, 115, 22, 0.45);
+}
+
 .intel-detail {
   overflow-wrap: anywhere;
 }

@@ -46,6 +46,7 @@
       <div class="map-canvas" id="command-map"></div>
       <div class="map-mode-switch" id="intel-controls">
         <label><input type="checkbox" id="intel-observed" checked /> Observed Flood</label>
+        <label><input type="checkbox" id="intel-forecast" checked /> Next-day Forecast</label>
         <select class="scenario-select" id="intel-cascade-tier" aria-label="Cascade risk tier">
           <option value="">Cascade: all tiers</option>
           <option value="Low">Cascade: Low</option>
@@ -55,6 +56,23 @@
         </select>
       </div>
       <div class="map-legend" id="command-legend"></div>
+      <section class="intel-run-card" id="intel-run-card" aria-labelledby="intel-run-title" hidden>
+        <header>
+          <h3 id="intel-run-title">Flood model</h3>
+          <span>v4 ensemble · live weather</span>
+        </header>
+        <div class="intel-run-fields">
+          <select id="intel-run-preset" aria-label="Forecast date preset">
+            <option value="tomorrow">Tomorrow</option>
+            <option value="flood">Replay flood day</option>
+            <option value="dry">Replay dry day</option>
+            <option value="custom">Pick a date…</option>
+          </select>
+          <input type="date" id="intel-run-date" aria-label="Forecast date" hidden />
+        </div>
+        <button type="button" class="intel-run-button" id="intel-run">Run model</button>
+        <div class="intel-run-result" id="intel-run-result" role="status" aria-live="polite"></div>
+      </section>
       <div class="intel-status" id="intel-status" role="status"></div>
     </section>
 
