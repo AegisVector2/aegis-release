@@ -1,0 +1,117 @@
+{
+  "mean_9event_loeo_roc_auc": 0.9464,
+  "galati_hex_spatial_auc": 0.9287,
+  "galati_top18_capture": 0.8382,
+  "grecia_hex_spatial_auc": 0.8493,
+  "grecia_top18_capture": 0.4889,
+  "per_event": [
+    {
+      "event_code": "EMSN224_AOI01",
+      "label": "Suceava\u2013Neam\u021b (2025)",
+      "country": "Romania",
+      "baseline_lgb_auc": 0.9887438973357512,
+      "v2_all_roc_auc": 0.9792934858418189,
+      "v2_evday_roc_auc": 0.978132100690577,
+      "v2_evday_acc": 0.95,
+      "v2_evday_f1": 0.949812734082397,
+      "dry_mean_prob": 0.2836682640417247,
+      "flooded_mean_prob": 0.716331735958229
+    },
+    {
+      "event_code": "EMSR293_TROTUS",
+      "label": "Trotu\u0219 Valley (2018)",
+      "country": "Romania",
+      "baseline_lgb_auc": 0.9773156982545824,
+      "v2_all_roc_auc": 0.9783354633147179,
+      "v2_evday_roc_auc": 0.9566709266294358,
+      "v2_evday_acc": 0.9037656903765691,
+      "v2_evday_f1": 0.9087301587301587,
+      "dry_mean_prob": 0.15937271983365187,
+      "flooded_mean_prob": 0.8406272801663824
+    },
+    {
+      "event_code": "EMSR293_BOTOSANI",
+      "label": "Boto\u0219ani (2018)",
+      "country": "Romania",
+      "baseline_lgb_auc": 0.9726771236573604,
+      "v2_all_roc_auc": 0.9707302430556539,
+      "v2_evday_roc_auc": 0.9433112669953765,
+      "v2_evday_acc": 0.8864168618266979,
+      "v2_evday_f1": 0.8916201117318435,
+      "dry_mean_prob": 0.15668923721095313,
+      "flooded_mean_prob": 0.8433107627890729
+    },
+    {
+      "event_code": "EMSR758_AOI03",
+      "label": "Gala\u021bi / Pechea (2024)",
+      "country": "Romania",
+      "baseline_lgb_auc": 0.7062979166666667,
+      "v2_all_roc_auc": 0.9595468750000001,
+      "v2_evday_roc_auc": 0.9495906250000001,
+      "v2_evday_acc": 0.890625,
+      "v2_evday_f1": 0.8958953004164188,
+      "dry_mean_prob": 0.17367414659590324,
+      "flooded_mean_prob": 0.8263258534040558
+    },
+    {
+      "event_code": "EMSR692_AOI02",
+      "label": "Palamas, Thessaly (2023)",
+      "country": "Greece",
+      "baseline_lgb_auc": 0.9490666666666666,
+      "v2_all_roc_auc": 0.9582770833333333,
+      "v2_evday_roc_auc": 0.9386484374999999,
+      "v2_evday_acc": 0.86,
+      "v2_evday_f1": 0.8690058479532163,
+      "dry_mean_prob": 0.2058596271751086,
+      "flooded_mean_prob": 0.7941403728249484
+    },
+    {
+      "event_code": "EMSR692_AOI05",
+      "label": "Karditsa, Thessaly (2023)",
+      "country": "Greece",
+      "baseline_lgb_auc": 0.9416140625,
+      "v2_all_roc_auc": 0.947784375,
+      "v2_evday_roc_auc": 0.9216765625000001,
+      "v2_evday_acc": 0.85125,
+      "v2_evday_f1": 0.860655737704918,
+      "dry_mean_prob": 0.2181918147081854,
+      "flooded_mean_prob": 0.7818081852918018
+    },
+    {
+      "event_code": "EMSR293_OZUN",
+      "label": "Ozun / Covasna (2018)",
+      "country": "Romania",
+      "baseline_lgb_auc": 0.8913588541666666,
+      "v2_all_roc_auc": 0.9182593750000001,
+      "v2_evday_roc_auc": 0.8773890625,
+      "v2_evday_acc": 0.7775,
+      "v2_evday_f1": 0.7860576923076923,
+      "dry_mean_prob": 0.274595705169828,
+      "flooded_mean_prob": 0.725404294830235
+    },
+    {
+      "event_code": "EMSR692_AOI03",
+      "label": "Larissa, Thessaly (2023)",
+      "country": "Greece",
+      "baseline_lgb_auc": 0.8657229166666667,
+      "v2_all_roc_auc": 0.905128125,
+      "v2_evday_roc_auc": 0.8598015625,
+      "v2_evday_acc": 0.780625,
+      "v2_evday_f1": 0.7871437234687689,
+      "dry_mean_prob": 0.28286387494183224,
+      "flooded_mean_prob": 0.7171361250582098
+    },
+    {
+      "event_code": "EMSR692_AOI04",
+      "label": "Stefanovikio / Karla (2023)",
+      "country": "Greece",
+      "baseline_lgb_auc": 0.9044661458333334,
+      "v2_all_roc_auc": 0.9000145833333334,
+      "v2_evday_roc_auc": 0.850021875,
+      "v2_evday_acc": 0.795,
+      "v2_evday_f1": 0.8007290400972054,
+      "dry_mean_prob": 0.2699423341103336,
+      "flooded_mean_prob": 0.730057665889698
+    }
+  ]
+}

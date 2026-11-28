@@ -1,0 +1,214 @@
+{
+  "flood_model": {
+    "files": {
+      "joblib": "flood_lgbm_model.joblib",
+      "lightgbm_txt": "flood_lgbm_model.txt"
+    },
+    "features": [
+      "slope_deg",
+      "tpi_500m",
+      "tpi_2km",
+      "local_relief_1km",
+      "dist_to_waterway_m",
+      "dist_to_river_m",
+      "hand_approx_m",
+      "precip_10d_total_mm",
+      "era5_soil_moisture_0_7cm",
+      "glofas_7d_max_m3s"
+    ],
+    "monotone_constraints": [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      1,
+      1,
+      1
+    ],
+    "loeo_cv_mean": {
+      "roc_auc": 0.9108,
+      "pr_auc": 0.8353,
+      "brier_score": 0.1604
+    },
+    "galati_holdout_emsr758": {
+      "roc_auc": 0.7063,
+      "pr_auc": 0.5201,
+      "brier_score": 0.3334,
+      "event_day_roc_auc": 0.8368,
+      "event_day_brier_raw_oos": 0.3903,
+      "event_day_brier_prior_aligned_oos": 0.1766
+    }
+  },
+  "risk_scoring": {
+    "formula": "clip(42*oos_flood_prob + 33*corridor_power_cascade + 15*log_norm_pop + crew_isolation_penalty + 100*resilience_modifier, 0, 100)",
+    "max_pop_1km_reference": 2159.2,
+    "tiers": {
+      "Critical": ">= 70",
+      "High": "50\u201369.9",
+      "Medium": "30\u201349.9",
+      "Low": "< 30"
+    }
+  },
+  "galati_kpis": {
+    "total_towers": 45,
+    "tier_counts": {
+      "Critical": 10,
+      "High": 16,
+      "Medium": 16,
+      "Low": 3
+    },
+    "high_or_critical_towers": 26,
+    "est_pop_under_high_critical_towers": 18491.0,
+    "power_assets_scored": 383,
+    "power_lines_intersecting_flood": 6,
+    "flood_extent_polygons": 180,
+    "road_isolated_towers": 4,
+    "flood_cut_osm_road_segments": 44,
+    "dispatch_squad_counts": {
+      "Monitor": 19,
+      "Squad A": 16,
+      "Squad B": 10
+    },
+    "physical_masts_osm": 6,
+    "cell_points_opencellid": 45
+  },
+  "gnss_models": {
+    "files": {
+      "binary_joblib": "gnss_binary_lgbm.joblib",
+      "binary_txt": "gnss_binary_lgbm.txt",
+      "multiclass_joblib": "gnss_multiclass_lgbm.joblib",
+      "multiclass_txt": "gnss_multiclass_lgbm.txt"
+    },
+    "features": [
+      "f_01",
+      "f_02",
+      "f_05",
+      "f_06",
+      "f_07",
+      "f_08",
+      "f_09",
+      "f_10",
+      "f_12",
+      "f_13",
+      "f_16",
+      "f_17",
+      "f_18",
+      "f_19",
+      "f_20",
+      "f_21",
+      "f_27",
+      "f_28",
+      "f_29",
+      "f_30",
+      "f_31",
+      "f_32",
+      "f_34",
+      "f_35",
+      "f_38",
+      "f_39",
+      "f_40",
+      "f_41",
+      "f_42",
+      "f_43",
+      "f_45",
+      "f_46",
+      "f_49",
+      "f_50",
+      "f_51",
+      "f_52",
+      "f_53",
+      "f_54",
+      "f_60",
+      "f_61",
+      "f_62",
+      "f_63",
+      "f_64",
+      "f_65",
+      "f_68",
+      "f_71",
+      "f_72",
+      "f_73",
+      "f_74",
+      "f_75",
+      "f_76",
+      "f_78",
+      "f_79",
+      "f_82",
+      "f_83",
+      "f_84",
+      "f_85",
+      "f_86",
+      "f_87"
+    ],
+    "multiclass_labels": [
+      "clean",
+      "pos_spoof_matched_power",
+      "time_spoof_overpowered"
+    ],
+    "temporal_split": "first 70% contiguous epochs train / last 30% test per source_file",
+    "binary_metrics": {
+      "f1": 1.0,
+      "roc_auc": 1.0
+    },
+    "multiclass_metrics": {
+      "macro_f1": 1.0,
+      "ovr_macro_roc_auc": 1.0
+    }
+  },
+  "zone_predictions": {
+    "option_a_zeroshot_flood_zones": {
+      "file": "galati_predicted_flood_zones.geojson",
+      "method": "300m hex grid scored zero-shot by fold_models[EMSR758_AOI03] (held out Gala\u021bi)",
+      "hex_count": 2408,
+      "spatial_roc_auc_vs_emsr758": 0.8571,
+      "spatial_pr_auc_vs_emsr758": 0.2783,
+      "high_critical_recall": 0.5735,
+      "high_critical_precision": 0.2696,
+      "high_critical_iou": 0.2246
+    },
+    "option_b_telecom_impact_zones": {
+      "file": "galati_telecom_impact_zones.geojson",
+      "method": "Voronoi service cells clipped to Gala\u021bi AOI and nominal radio range (1.5\u20134.5 km)",
+      "total_zones": 45,
+      "high_critical_area_km2": 59.76,
+      "high_critical_est_pop": 9059.0
+    }
+  },
+  "asset_separation": {
+    "physical_masts_file": "galati_physical_masts.geojson",
+    "cell_points_file": "galati_cell_points.geojson",
+    "note": "Physical Masts are OSM-surveyed telecom structures visible on satellite imagery; Cell Points are OpenCelliD crowdsourced signal centroids."
+  },
+  "active_flood_model": "gd_tuned_ensemble",
+  "gd_tuned_ensemble": {
+    "config_file": "gd_tuned_ensemble.json",
+    "xgb_joblib": "flood_xgb_gridsearch.joblib",
+    "xgb_json": "flood_xgb_gridsearch.json",
+    "role_totals_pct": {
+      "flood_disaster_triggers_pct": 36.96,
+      "natural_flood_resistance_pct": 63.04
+    },
+    "galati_true_data_effectiveness_pct": {
+      "all_2000_roc_auc_pct": 91.17,
+      "all_2000_pr_auc_pct": 77.86,
+      "all_2000_accuracy_pct": 86.35,
+      "all_2000_f1_pct": 84.86,
+      "event_day_1600_roc_auc_pct": 92.85,
+      "event_day_1600_pr_auc_pct": 87.71,
+      "event_day_1600_accuracy_pct": 88.88,
+      "event_day_1600_flood_recall_pct": 92.75,
+      "event_day_1600_dry_specificity_pct": 85.0,
+      "event_day_1600_precision_pct": 86.08,
+      "event_day_1600_f1_pct": 89.29,
+      "event_day_1600_calibration_closeness_pct": 86.16,
+      "event_day_1600_calibration_mae_pp": 13.84,
+      "event_day_1600_brier_calibrated": 0.1173,
+      "spatial_564km2_roc_auc_pct": 91.87,
+      "spatial_564km2_high_crit_flood_capture_pct": 83.33,
+      "spatial_564km2_low_risk_true_dry_purity_pct": 99.75
+    }
+  }
+}

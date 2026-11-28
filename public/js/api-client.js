@@ -1,5 +1,8 @@
 const params = new URLSearchParams(location.search);
-export const REAL_BASE = params.get("apiBase") || "http://127.0.0.1:8000";
+// Deployed: the Cloudflare Worker serves /api on the same origin.
+// Local static server (python -m http.server): use the FastAPI backend on :8000.
+const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
+export const REAL_BASE = params.get("apiBase") ?? (isLocal ? "http://127.0.0.1:8000" : "");
 
 async function getJSON(url) {
   let res;
