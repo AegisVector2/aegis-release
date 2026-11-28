@@ -1,4 +1,11 @@
-from fastapi import FastAPI
+
+import os
+import json
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from models import Telemetry
 
 from services.loader import load_scenario
 
@@ -9,26 +16,67 @@ from services.recover import (
 
 from services.simulation import compare_strategies
 
+from services.watch import (
+    assess_network,
+    watch_summary
+)
 
+from services.trust import TrustService
+
+
+# Initializam aplicatia FastAPI
 app = FastAPI(
     title="Aegis Vector API",
-    description="Telecommunication Network Resilience",
-    version="0.1.0"
+    description="Predict. Protect. Reconnect.",
+    version="0.2.0"
 )
+
+
+# Permitem comunicarea cu Frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://aegis.bogdan-gabriel-mogos.workers.dev"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"]
+)
+
+
+# Incarcam cheile Trust din variabilele de mediu
+chei_configurate = json.loads(
+    os.getenv("AEGIS_TRUST_KEYS", "{}")
+)
+
+chei = {}
+
+for id_antena, cheie in chei_configurate.items():
+    chei[id_antena] = cheie.encode("utf-8")
+
+
+# Initializam serviciul Trust
+trust = TrustService(chei)
 
 
 # Informatii despre proiect
 @app.get("/")
 def root():
+
     return {
         "project": "Aegis Vector",
-        "status": "online"
+        "status": "online",
+        "version": "0.2.0"
     }
 
 
 # Verificarea functionarii serverului
 @app.get("/api/health")
 def health():
+
     return {
         "status": "healthy"
     }
@@ -43,6 +91,52 @@ def get_scenario():
     return scenariu
 
 
+# WATCH
+
+
+# Evaluam riscul pentru fiecare antena
+@app.get("/api/watch/towers")
+def get_tower_risks():
+
+    scenariu = load_scenario()
+
+    evaluari = assess_network(
+        scenariu["towers"],
+        scenariu["hazards"],
+        scenariu["tower_risks"]
+    )
+
+    return {
+        "scenario": scenariu["name"],
+        "source": scenariu["source"],
+        "towers": evaluari
+    }
+
+
+# Generam rezumatul riscurilor
+@app.get("/api/watch/summary")
+def get_watch_summary():
+
+    scenariu = load_scenario()
+
+    evaluari = assess_network(
+        scenariu["towers"],
+        scenariu["hazards"],
+        scenariu["tower_risks"]
+    )
+
+    rezumat = watch_summary(evaluari)
+
+    return {
+        "scenario": scenariu["name"],
+        "source": scenariu["source"],
+        **rezumat
+    }
+
+
+# RECOVER
+
+
 # Determinam starea initiala a retelei
 @app.get("/api/recover/status")
 def get_network_status():
@@ -52,12 +146,14 @@ def get_network_status():
     antene = scenariu["towers"]
     zone = scenariu["population_zones"]
 
-    populatie_totala = sum(
-        zona.population for zona in zone
-    )
+    populatie_totala = 0
+
+    for zona in zone:
+        populatie_totala += zona.population
 
     populatie_deconectata = disconnected_population(
-        antene, zone
+        antene,
+        zone
     )
 
     numar_antene_operationale = 0
@@ -90,7 +186,8 @@ def get_recovery_comparison():
 
     rezultat = compare_strategies(
         scenariu["towers"],
-        scenariu["population_zones"]
+        scenariu["population_zones"],
+        scenariu["critical_services"]
     )
 
     return {
@@ -98,3 +195,30 @@ def get_recovery_comparison():
         "source": scenariu["source"],
         **rezultat
     }
+
+
+# TRUST
+
+
+# Verificam mesajele de telemetrie
+@app.post("/api/trust/telemetry")
+def receive_telemetry(telemetrie: Telemetry):
+
+    rezultat = trust.verify_telemetry(telemetrie)
+
+    return rezultat
+
+
+# Returnam ultima stare verificata
+@app.get("/api/trust/state/{tower_id}")
+def get_verified_state(tower_id: str):
+
+    stare = trust.get_last_verified_state(tower_id)
+
+    if stare is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No verified state available"
+        )
+
+    return stare

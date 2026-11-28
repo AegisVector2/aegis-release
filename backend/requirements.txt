@@ -7,3 +7,4 @@ networkx
 shapely
 geopandas
 pytest
+httpx

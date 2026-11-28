@@ -421,3 +421,86 @@ Am pastrat separarea dintre expunerea la pericole si starea operationala a infra
 Lipsa datelor este reprezentata prin valori necunoscute si nu este interpretata drept absenta riscului.
 
 Pragurile de clasificare sunt provizorii si configuratia finala va fi stabilita impreuna cu departamentul Machine Learning.
+
+21. Implementarea modulului Trust (services/trust.py)
+
+Modulul Trust verifica integritatea fisierelor si autenticitatea mesajelor de telemetrie.
+
+Functii implementate:
+
+- file_sha256: calculeaza amprenta SHA-256 a unui fisier.
+- verify_file_integrity: compara amprenta calculata cu cea asteptata.
+- verify_manifest: verifica existenta, dimensiunea si integritatea fisierelor din manifestul Research.
+- telemetry_payload: construieste mesajul care trebuie autentificat.
+- sign_telemetry: genereaza semnatura HMAC-SHA256.
+- verify_signature: verifica semnatura mesajului.
+
+Clasa TrustService gestioneaza autentificarea telemetriei, validarea timestampului, detectarea atacurilor replay prin nonce si memorarea ultimei stari verificate.
+
+Mesajele respinse nu modifica ultima stare verificata a antenei.
+
+Pentru prototip, starile si nonce-urile sunt memorate local, in memoria aplicatiei. Cheile de autentificare sunt furnizate la initializarea serviciului.
+
+22. Integrarea modulelor in API (main.py)
+
+Am integrat modulele Watch, Trust si Recover in aplicatia FastAPI.
+
+Endpointurile permit accesarea datelor scenariului, evaluarea riscurilor, determinarea starii retelei, compararea strategiilor de recuperare si verificarea telemetriei.
+
+Am adaugat suport CORS pentru comunicarea cu aplicatia Frontend.
+
+Cheile de autentificare Trust sunt incarcate din variabila de mediu AEGIS_TRUST_KEYS, fara a fi stocate direct in cod.
+
+Strategiile de recuperare utilizeaza si informatiile despre serviciile esentiale.
+
+Documentatia interactiva a API-ului este disponibila prin Swagger UI la /docs.
+
+23. Actualizarea dependentelor (requirements.txt)
+
+Am adaugat biblioteca httpx pentru testarea automata a endpointurilor FastAPI prin TestClient.
+
+Modulul Trust utilizeaza biblioteci standard Python si nu necesita dependente suplimentare.
+
+Dependentele pentru procesarea datelor brute Research sunt gestionate separat prin requirements-data.txt.
+
+24. Testarea automata a backendului
+
+Am implementat 53 de teste automate folosind pytest:
+
+- test_recover.py: 5 teste
+- test_simulation.py: 7 teste
+- test_loader.py: 6 teste
+- test_watch.py: 7 teste
+- test_trust.py: 14 teste
+- test_api.py: 14 teste
+
+Toate cele 53 de teste au trecut.
+
+Au fost verificate validarea datelor, algoritmii de recuperare, simularea temporala, evaluarea riscurilor, integritatea fisierelor, autentificarea telemetriei si endpointurile API.
+
+Testele pot fi executate folosind comanda:
+python -m pytest -v
+
+
+25. Finalizarea versiunii Backend 0.2.0
+
+Backendul contine cele trei componente principale ale proiectului Aegis Vector:
+
+WATCH - evaluarea riscurilor si identificarea infrastructurii expuse.
+
+TRUST - verificarea integritatii datelor, autentificarea telemetriei si detectarea atacurilor replay.
+
+RECOVER - optimizarea ordinii de reparare a infrastructurii si simularea reconectarii populatiei.
+
+Toate componentele sunt integrate prin FastAPI.
+
+In scenariul sintetic, strategia optimizata reduce impactul de la 12000 la 7000 person-hours lost, reprezentand o imbunatatire de 41.67%.
+
+Limitari actuale:
+- Datele scenariului sunt sintetice.
+- Reparatiile sunt efectuate secvential.
+- Timpul de deplasare al echipelor nu este inclus.
+- Starile Trust sunt memorate temporar.
+- Datele Research si rezultatele ML nu sunt inca integrate.
+
+Urmatoarea etapa consta in integrarea cu departamentele Research, Machine Learning si Frontend.
