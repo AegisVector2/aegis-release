@@ -1,6 +1,10 @@
 
 import json
 from pathlib import Path
+
+from shapely.errors import ShapelyError
+from shapely.geometry import shape
+
 from models import Scenario
 
 
@@ -15,6 +19,8 @@ def validate_scenario(scenariu: Scenario):
     id_uri_zone = set()
     id_uri_echipe = set()
     id_uri_servicii = set()
+    id_uri_pericole = set()
+    id_uri_antene_evaluate = set()
 
     # Verificam identificatorii antenelor
     for antena in scenariu.towers:
@@ -55,6 +61,34 @@ def validate_scenario(scenariu: Scenario):
     for risc in scenariu.tower_risks:
         if risc.tower_id not in id_uri_antene:
             raise ValueError(f"Unknown tower: {risc.tower_id}")
+
+        if risc.tower_id in id_uri_antene_evaluate:
+            raise ValueError(f"Duplicate tower risk: {risc.tower_id}")
+
+        id_uri_antene_evaluate.add(risc.tower_id)
+
+    # Verificam identificatorii si geometriile pericolelor
+    for pericol in scenariu.hazards:
+        if pericol.id in id_uri_pericole:
+            raise ValueError(f"Duplicate hazard: {pericol.id}")
+
+        id_uri_pericole.add(pericol.id)
+
+        try:
+            geometrie = shape(pericol.geometry)
+        except (
+            AttributeError, IndexError, KeyError, OverflowError,
+            ShapelyError, TypeError, ValueError
+        ) as eroare:
+            raise ValueError(
+                f"Uninterpretable geometry for hazard: {pericol.id}"
+            ) from eroare
+
+        if geometrie.is_empty:
+            raise ValueError(f"Empty geometry for hazard: {pericol.id}")
+
+        if not geometrie.is_valid:
+            raise ValueError(f"Invalid geometry for hazard: {pericol.id}")
 
 
 # Incarcarea unui scenariu din fisierul JSON
