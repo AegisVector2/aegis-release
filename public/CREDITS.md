@@ -45,12 +45,6 @@ in the file's own `metadata.label` field and surfaced in the UI via the
 - **Map style and tiles** — [OpenFreeMap](https://openfreemap.org/) "Liberty" style, built
   from OpenStreetMap data (© OpenStreetMap contributors, ODbL). No API key required.
 
-## Liquid Glass material
-
-- **[gentpan/liquidglass](https://github.com/gentpan/liquidglass)** — MIT License,
-  Copyright (c) 2026 gentpan. `lib/liquid-glass.js` vendored unmodified as
-  `public/js/liquid-glass.js`. See `docs/LIQUID_GLASS.md` for how it's used and why.
-
 ## Fonts
 
 System font stack only (`-apple-system`, `SF Pro`, `Segoe UI`, system-ui) — no third-party
