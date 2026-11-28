@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "label": "SIMULATED DATA — illustrative scenario catalogue"
+  },
+  "scenarios": [
+    {
+      "id": "galati-2024",
+      "name": "Galați Floods — September 2024",
+      "region": "Galați, Romania",
+      "eventDate": "2024-09-14",
+      "summary": "Illustrative walkthrough inspired by the September 2024 Romanian floods. Not a verified damage assessment.",
+      "simulated": true
+    }
+  ]
+}
