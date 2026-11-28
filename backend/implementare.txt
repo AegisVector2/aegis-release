@@ -1118,3 +1118,151 @@ secventiala nu modeleaza trasee, tentative esuate sau acces dinamic.
 Corelarea partiala pe rang este impusa experimental si poate fi slaba
 in grupele mici. Semnalele pot schimba ordinea in ambele sensuri.
 Rezultatele nu demonstreaza superioritatea operationala a unei strategii.
+
+
+34. Phase III.6.3 - Regional Recover API
+=======================================
+
+Endpoint si request
+
+POST /api/regions/{region}/recover/compare cu Content-Type: application/json.
+Regiuni: galati, grecia. Corpul este un obiect JSON obligatoriu; {} foloseste
+toate valorile implicite. Contractul OpenAPI este disponibil la /openapi.json.
+
+- seed: intreg JSON de la 0 la 4294967295 inclusiv, implicit 42.
+  Fractiile, valorile zecimale (inclusiv 42.0), sirurile si booleenii
+  sunt respinsi.
+- profile: sirul independent-v1 sau watch_correlated-v1. Implicit pentru
+  API: watch_correlated-v1.
+- simulation_horizon: numar finit strict pozitiv, in ore, sau null (implicit).
+  Orizontul automat este max(48 h, suma duratelor eligibile). Un orizont
+  explicit trebuie sa acopere toate reparatiile eligibile, cu toleranta
+  relativa de 1e-12 a motorului.
+- Campurile suplimentare sunt respinse. Populatia, acoperirea, defectarile
+  si echipele sunt controlate de presetul regional.
+
+Contractul raspunsului 200
+
+- schema_version: intreg constant 1. region, scenario_id si profile: siruri.
+  seed: intreg. simulation_horizon: numar in ore, orizontul efectiv comun.
+  scenario_id identifica scenariul si ramane acelasi la schimbarea
+  exclusiva a orizontului.
+- parameters: grid_size_m (1000 m), coverage_radius_m (2000 m), population
+  (50000 persoane sintetice), failure_percent (30% dintre noduri),
+  inaccessible_percent (10% dintre defecte), rank_match_percent (50%),
+  crew_count (1): intregi. base_hours ([1,2,3]) si supplement_hours
+  ([0,1,2]): liste de intregi in ore. travel_model: sirul "none".
+- initial_statistics: total_nodes, operational_nodes, failed_nodes,
+  inaccessible_nodes (noduri defecte cu acces blocat), repairable_nodes,
+  covered_zones (zone acoperite de reteaua complet functionala),
+  initial_disconnected (persoane) si critical_services (0): intregi.
+- strategies: obiect cu cheile conventional, network_optimized si
+  space_enabled. Rezultatul fiecarei strategii contine:
+  - repair_order: lista de ID-uri canonice ale nodurilor reparate.
+  - initial_disconnected, final_disconnected, total_reconnected:
+    intregi, persoane. initial_disconnected_services,
+    final_disconnected_services si total_reconnected_services:
+    intregi, servicii.
+  - total_repair_time, simulation_horizon: numere in ore.
+  - person_hours_lost: numar, persoane-ore. service_hours_lost: numar,
+    servicii-ore. weighted_service_hours_lost: numar, suma prioritati-ore.
+    Aceste metrici integreaza pierderile pana la orizont, inclusiv dupa
+    ultima reparatie cand mai raman zone deconectate.
+  - simulated_asset_hours_unavailable: numar, ore-nod. Suma timpilor de
+    finalizare pentru nodurile reparate si a orizontului complet pentru
+    fiecare nod defect ramas.
+  - timeline: lista in ordine cronologica. Fiecare punct contine time
+    (numar, ore de la start), asset_id (sir sau null la start si la
+    orizont daca exista interval dupa ultima reparatie), disconnected,
+    reconnected (intregi, persoane), disconnected_services,
+    reconnected_services (intregi, servicii). Deconectarile sunt starea
+    ramasa, reconectarile sunt incrementul la eveniment.
+- deltas_vs_conventional: obiect cu cheile network_optimized si
+  space_enabled. Fiecare contine person_hours_lost, service_hours_lost,
+  weighted_service_hours_lost si simulated_asset_hours_unavailable.
+  Pentru fiecare metrica, saved este referinta conventional minus
+  strategia, in unitatea metricii. improvement_percent este procentul
+  fata de referinta sau null daca referinta este zero. Valorile
+  negative indica pierderi mai mari fata de conventional.
+- provenance: synthetic_simulation este true. Coordonatele provin din
+  exporturi regionale (coordinates: "regional_exports"). Semnalele de
+  risc provin din ML (risk_signals: "ml", direct_flood_prob si
+  power_cascade_risk). Planificarea foloseste si estimarea de acces Watch.
+  nodes: "simulated_logical_network". population, coverage, failures,
+  repair_durations si effective_access_constraints: "synthetic".
+  crew_model: "single_sequential_crew". travel: "not_modeled".
+  critical_services: "not_included". builder_version, input_fingerprint,
+  manifest_href, source_archive si source_manifest sunt siruri.
+  event_date este sir sau null. availability este obiectul original
+  de indicatori booleani din manifest. El descrie disponibilitatea
+  datelor operationale, independent de disponibilitatea simularii.
+- limitations: lista de siruri cu ipotezele si limitarile simularii.
+
+Profiluri si interpretare
+
+independent-v1 genereaza duratele efective independent de semnalele Watch.
+watch_correlated-v1 foloseste aceleasi defectari, acces, zone, populatie
+si distributii de durate pentru acelasi seed. Realoca partial suplimentele
+de durata ale lucrarilor eligibile dupa rangul semnalelor Watch, cu
+pastrarea distributiei totale. In ambele profiluri, Conventional ordoneaza
+dupa ID, Network-optimized foloseste beneficiul marginal si durata medie,
+iar Space-enabled foloseste aceeasi prioritizare cu estimari de durata
+informate de Watch. Toate strategiile pornesc din acelasi scenariu si
+executa acelasi set de lucrari eligibile sub acelasi orizont.
+
+Un request ruleaza o singura comparatie. Rezultatele descriu o retea
+logica cu grila nominala si populatie sintetica. Modelul exclude legaturile
+Cell-Mast, propagarea RF, capacitatea, operatorii, backhaul-ul, deplasarea,
+tentativele esuate, accesul dinamic si serviciile critice. Corelarea
+este experimentala. Metricile masoara rezultate diferite si pot ordona
+strategiile diferit. Rezultatele nu demonstreaza superioritate operationala.
+
+Erori
+
+- 404: {"detail":"Region not found"}.
+- 422 pentru validarea FastAPI: {"detail":[{"type":"int_type",
+  "loc":["body","seed"],"msg":"Input should be a valid integer","input":1.5}]}.
+  Erorile pot include si ctx. NaN si infinit din input sunt reprezentate
+  ca siruri in detaliul erorii, pentru ca raspunsul sa ramana JSON valid.
+- 422 pentru un orizont insuficient:
+  {"detail":"Insufficient simulation horizon"}.
+- 503: {"detail":"Regional data unavailable"} pentru artefact indisponibil.
+- 500: {"detail":"Regional data invalid"} pentru date regionale invalide
+  sau {"detail":"Internal recovery error"} pentru erori neasteptate.
+  Orizonturile finite extreme pot depasi domeniul numeric al metricilor
+  motorului si pot produce eroare interna.
+
+Exemple de integrare
+
+curl -sS http://localhost:8000/api/regions/galati/recover/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"seed":42,"profile":"watch_correlated-v1","simulation_horizon":null}'
+
+curl -sS http://localhost:8000/api/regions/grecia/recover/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"seed":42,"profile":"independent-v1","simulation_horizon":null}'
+
+Frontend: trimite POST cu JSON si verifica statusul HTTP. Pentru 422,
+afiseaza mesajele pentru fiecare element detail daca este lista si
+mesajul direct daca detail este sir. La 200, afiseaza toate cele trei
+strategii in coloane cu unitatile metricilor. Marcheaza clar
+"Simulare sintetica" folosind provenance.synthetic_simulation si prezinta
+availability separat ca disponibilitate a datelor operationale.
+Foloseste punctele timeline in ordinea primita si pastreaza punctul
+final fara asset_id cand este prezent. Afiseaza semnul diferentelor
+si marcheaza null ca procent indisponibil. Pentru a reproduce o cerere,
+pastreaza regiunea, profilul, seed-ul si orizontul solicitat.
+
+Verificare seed 42 si timpi locali
+
+Ordinea valorilor este Conventional, Network-optimized, Space-enabled.
+Durata este mediana a cinci executii locale cu datele incarcate initial.
+Motorul include generarea scenariului. Handlerul include citirea datelor
+regionale cu cache Watch incalzit, validarea raspunsului si serializarea
+JSON, fara transport HTTP.
+
+Regiune profil orizont_h persoane-ore ore-nod motor_ms handler_ms
+galati independent-v1      73  114031/56141/56638  580/589/588  3.37  4.37
+galati watch_correlated-v1 73  116739/62296/63778  585/603/603  3.61  4.64
+grecia independent-v1      325 461550/62230/65602  14032/14097/14099 23.52 26.67
+grecia watch_correlated-v1 325 468522/65233/68605  14087/14247/14249 24.43 27.84

@@ -141,5 +141,6 @@ def test_contractele_rest_existente(client):
         "/api/trust/events": "get",
     }
     rute = client.get("/openapi.json").json()["paths"]
+    rute.pop("/api/regions/{region}/recover/compare")
     assert len(rute) == len(existente) + 3
     assert all(metoda in rute[cale] for cale, metoda in existente.items())

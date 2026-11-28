@@ -1,3 +1,4 @@
+from pydantic import ConfigDict, FiniteFloat
 from pydantic import BaseModel, Field
 from typing import Literal
 
@@ -188,3 +189,145 @@ class RegionalWatchInventory(BaseModel):
     schema_version: Literal[1]
     region: str
     assets: list[RegionalWatchAsset]
+
+
+RegionalRecoveryProfile = Literal["independent-v1", "watch_correlated-v1"]
+
+
+class RegionalRecoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seed: int = Field(default=42, strict=True, ge=0, le=2**32 - 1)
+    profile: RegionalRecoveryProfile = "watch_correlated-v1"
+    simulation_horizon: float | None = Field(
+        default=None, strict=True, gt=0, allow_inf_nan=False,
+        description="Hours. Null selects the automatic horizon.",
+    )
+
+
+class RegionalRecoveryParameters(BaseModel):
+    grid_size_m: int
+    coverage_radius_m: int
+    population: int
+    failure_percent: int
+    inaccessible_percent: int
+    base_hours: list[int]
+    supplement_hours: list[int]
+    rank_match_percent: int
+    crew_count: Literal[1]
+    travel_model: Literal["none"]
+
+
+class RegionalRecoveryInitialStatistics(BaseModel):
+    total_nodes: int
+    operational_nodes: int
+    failed_nodes: int
+    inaccessible_nodes: int
+    repairable_nodes: int
+    covered_zones: int
+    initial_disconnected: int
+    critical_services: Literal[0]
+
+
+class RegionalRecoveryProvenance(BaseModel):
+    synthetic_simulation: Literal[True]
+    coordinates: Literal["regional_exports"]
+    risk_signals: Literal["ml"]
+    nodes: Literal["simulated_logical_network"]
+    population: Literal["synthetic"]
+    coverage: Literal["synthetic"]
+    failures: Literal["synthetic"]
+    repair_durations: Literal["synthetic"]
+    effective_access_constraints: Literal["synthetic"]
+    crew_model: Literal["single_sequential_crew"]
+    travel: Literal["not_modeled"]
+    critical_services: Literal["not_included"]
+    builder_version: str
+    input_fingerprint: str
+    manifest_href: str
+    source_archive: str
+    source_manifest: str
+    event_date: str | None
+    availability: dict[str, bool] = Field(
+        description="Original manifest flags for operational data availability.",
+    )
+
+
+class RegionalRecoveryTimelinePoint(BaseModel):
+    time: FiniteFloat
+    asset_id: str | None
+    disconnected: int
+    reconnected: int
+    disconnected_services: int
+    reconnected_services: int
+
+
+class RegionalRecoveryStrategy(BaseModel):
+    repair_order: list[str]
+    initial_disconnected: int
+    final_disconnected: int
+    total_reconnected: int
+    initial_disconnected_services: int
+    final_disconnected_services: int
+    total_reconnected_services: int
+    total_repair_time: FiniteFloat
+    simulation_horizon: FiniteFloat
+    person_hours_lost: FiniteFloat
+    service_hours_lost: FiniteFloat
+    weighted_service_hours_lost: FiniteFloat
+    simulated_asset_hours_unavailable: FiniteFloat
+    timeline: list[RegionalRecoveryTimelinePoint]
+
+
+class RegionalRecoveryStrategies(BaseModel):
+    conventional: RegionalRecoveryStrategy
+    network_optimized: RegionalRecoveryStrategy
+    space_enabled: RegionalRecoveryStrategy
+
+
+class RegionalRecoveryMetricDelta(BaseModel):
+    saved: FiniteFloat
+    improvement_percent: FiniteFloat | None
+
+
+class RegionalRecoveryMetricDeltas(BaseModel):
+    person_hours_lost: RegionalRecoveryMetricDelta
+    service_hours_lost: RegionalRecoveryMetricDelta
+    weighted_service_hours_lost: RegionalRecoveryMetricDelta
+    simulated_asset_hours_unavailable: RegionalRecoveryMetricDelta
+
+
+class RegionalRecoveryDeltas(BaseModel):
+    network_optimized: RegionalRecoveryMetricDeltas
+    space_enabled: RegionalRecoveryMetricDeltas
+
+
+class RegionalRecoveryComparison(BaseModel):
+    schema_version: Literal[1]
+    region: str
+    scenario_id: str
+    seed: int
+    profile: RegionalRecoveryProfile
+    simulation_horizon: FiniteFloat
+    parameters: RegionalRecoveryParameters
+    initial_statistics: RegionalRecoveryInitialStatistics
+    provenance: RegionalRecoveryProvenance
+    strategies: RegionalRecoveryStrategies
+    deltas_vs_conventional: RegionalRecoveryDeltas
+    limitations: list[str]
+
+
+class RegionalRecoveryError(BaseModel):
+    detail: str
+
+
+class RegionalRecoveryValidationDetail(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+    input: object = None
+    ctx: dict[str, object] | None = None
+
+
+class RegionalRecoveryValidationError(BaseModel):
+    detail: str | list[RegionalRecoveryValidationDetail]
