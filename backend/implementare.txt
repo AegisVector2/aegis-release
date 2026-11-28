@@ -742,3 +742,149 @@ Rezumat pentru Frontend
 Frontendul foloseste politica CORS existenta. KPI-urile descriu exportul,
 iar metricile descriu evaluarile ML. API-ul regional nu furnizeaza
 inferenta live, statusuri operationale sau simulari Regional Recover.
+
+32. Phase III.5 - Regional Watch
+===============================
+
+Arhitectura si functii publice
+
+services/regional_watch.py reutilizeaza registrul, citirea si validarea
+geometriilor din services/regions.py. Incarca manifestul regional si
+straturile cell_points, physical_masts, power_grid_scored si cascade_links.
+Valideaza campurile folosite la normalizare si agregare. Clintele API
+primesc modele explicite din models.py.
+
+- get_regional_watch_summary(region) intoarce rezumatul regional.
+- list_regional_watch_assets(region, asset_type=None, risk_tier=None)
+  intoarce inventarul filtrat si ordonat.
+- get_regional_watch_asset(region, asset_id) cauta activul dupa ID si
+  intoarce None daca ID-ul lipseste din regiune.
+
+Validarea de integritate si provenienta la pornirea serverului ramane in
+services/regions.py. Cache-ul LRU local procesului pastreaza doua instantanee
+normalizate, uzual cate unul pe regiune, fara expirare pe baza de timp.
+La fiecare cerere valida, serviciul verifica metadatele celor cinci fisiere.
+Schimbarea caii rezolvate, inode-ului, dimensiunii, mtime sau ctime duce la
+o noua citire si validare a datelor folosite. Disparitia unui fisier dupa
+pornire produce 503 chiar daca exista un instantaneu in cache. Dupa
+restaurare, urmatoarea cerere poate construi un instantaneu nou. Erorile
+de incarcare nu intra in cache. Modificarile detectate in timpul
+incarcarii produc 503. La restart, cache-ul porneste gol.
+
+Inspectarea exporturilor
+
+- Punctele telecom au coordonate WGS84 in geometrie si coordonate duplicate
+  lat/lon in proprietati. Cele doua reprezentari coincid in exporturile
+  curente. Inventarul foloseste geometria. Feature.id lipseste in cele
+  patru straturi inspectate. ID-urile sursa sunt siruri in proprietati.
+- Celulele au site_id unic in fiecare regiune. Structurile OSM au osm_id
+  unic si site_id distinct, inclusiv etichete BTS in Galati. Prefixul
+  site_id al unei structuri poate diferi de structure_type, de exemplu
+  OSM_MAST_6935684287 are structure_type tower in Grecia.
+- Galati omite flooded_observed pentru toate activele telecom. Grecia are
+  valori booleene pentru toate activele. La celulele Galati, osm_height_m
+  este null, iar road_detour_ratio are 10 valori null. Aceste doua campuri
+  lipsesc din Grecia si sunt in afara contractului Watch.
+- power_grid_scored are id, power si flood_intersects_extent in ambele
+  regiuni. Grecia are 78 nume si 47 tensiuni null si nu are campurile de
+  coridor specifice exportului Galati. Campul voltage este sir in
+  ambele regiuni cand are valoare si poate lista mai multe tensiuni.
+- cascade_links descrie linii estimate pentru toate cele 45 de celule din
+  Galati si cele 83 de celule High/Critical din Grecia. In Grecia lipsesc
+  risk_score, nearest_line_dist_m si nearest_line_min_hand_m din acest
+  strat. Referintele site_id si nearest_line_id indica celule si linii
+  din exportul aceleiasi regiuni. Niciun strat inspectat nu furnizeaza o
+  asociere confirmata intre celule si structuri fizice.
+- Manifestul Galati declara evenimentul 2024-09-14 si gd_tuned_ensemble.
+  Manifestul Grecia are null in ambele campuri. Ambele manifeste indica
+  lipsa observatiilor de status operational si a accesibilitatii verificate.
+
+Contracte HTTP si JSON
+
+GET /api/regions/{region}/watch/summary intoarce schema_version (1), region
+(galati sau grecia), assets_by_type, power si provenance.
+assets_by_type are exact cheile cell si physical_mast. Fiecare are total,
+risk_tiers (Low, Medium, High, Critical, Unknown), high_or_critical,
+observed_flooded, observed_not_flooded, unknown_flood_exposure,
+estimated_road_access, failure_causes si unknown_operational_status.
+Accesul are cheile Passable, Degraded, Isolated, Unconnected si Unknown,
+grupate dupa primul cuvant din eticheta sursa. Etichetele lipsa, null
+sau nerecunoscute intra in Unknown. Cele trei contoare de expunere
+corespund valorilor true, false, respectiv absent sau null.
+failure_causes numara active distincte per eticheta raportata si este null
+cand lipsesc datele pentru intreaga categorie. Un activ poate contribui
+la mai multe etichete.
+power are total, by_type (line, substation, transformer),
+lines_flagged_as_intersecting_flood si estimated_cascade_links.
+Acesta din urma numara inregistrari in stratul de legaturi estimate.
+provenance are manifest_href, source_archive, source_manifest, event_date,
+declared_active_flood_model si layers. layers mapeaza cele patru chei
+de strat la URL-urile API. Data si modelul declarat pot fi null.
+
+GET /api/regions/{region}/watch/assets intoarce schema_version (1),
+region si assets (lista de obiecte activ). Filtrele optionale si sensibile
+la majuscule sunt asset_type=cell|physical_mast si
+risk_tier=Low|Medium|High|Critical|Unknown. Unknown include niveluri
+absente, null sau explicit Unknown. Filtrele se combina prin SI. Lipsa
+rezultatelor intoarce 200 si assets=[].
+
+GET /api/regions/{region}/watch/assets/{asset_id} intoarce direct un
+obiect activ, cu acelasi contract ca in lista:
+- Campuri obligatorii: asset_id, source_id, asset_type, latitude,
+  longitude, operational_status si provenance.
+- Campuri optionale: site_id, osm_id, radio, risk_score, risk_tier,
+  direct_flood_prob, power_cascade_risk, flooded_observed,
+  road_access_status, crew_isolated, dispatch_squad, tactical_action,
+  failure_causes si why. Identificatorii, etichetele si descrierile
+  sunt siruri. Cele doua liste contin siruri. flooded_observed si
+  crew_isolated sunt booleene. Scorul si cele doua valori de risc sunt
+  numere. Campurile optionale pot avea null explicit.
+- asset_id are forma region:asset_type:source_id. source_id pastreaza
+  site_id pentru celule si osm_id pentru structurile OSM. Campurile
+  site_id si osm_id pastreaza valorile exportate unde exista.
+- provenance contine source (OpenCelliD sau OSM), layer (cell_points sau
+  physical_masts) si layer_href (URL relativ catre GeoJSON-ul original).
+- Campurile sursa absente se omit din JSON. Valorile null, false, 0 si
+  listele goale se pastreaza. operational_status este intotdeauna prezent
+  cu null pentru exporturile curente.
+
+Unitati: latitude si longitude sunt grade zecimale WGS84. risk_score
+este scorul compozit original in puncte. direct_flood_prob este o
+probabilitate adimensionala in [0, 1]; power_cascade_risk este indicele
+adimensional de risc de cascada din export, in [0, 1]. Statisticile sunt
+numere de inregistrari sau active, dupa camp.
+
+Erori cu corp JSON {"detail":"..."}:
+- 404 Region not found pentru regiune necunoscuta.
+- 404 Asset not found pentru ID necunoscut in regiunea solicitata.
+- 422 Invalid asset_type filter sau Invalid risk_tier filter pentru o
+  valoare din afara listei, inclusiv sirul gol. Daca ambele sunt
+  invalide, asset_type este verificat primul.
+- 503 Regional data unavailable pentru artefact necesar indisponibil.
+- 500 Regional data invalid pentru date care incalca validarea Watch.
+
+Exemple curl
+
+curl -fsS http://127.0.0.1:8000/api/regions/galati/watch/summary
+curl -fsS http://127.0.0.1:8000/api/regions/grecia/watch/summary
+curl -fsS 'http://127.0.0.1:8000/api/regions/grecia/watch/assets?asset_type=physical_mast&risk_tier=Critical'
+curl -fsS http://127.0.0.1:8000/api/regions/galati/watch/assets/galati:physical_mast:9808947269
+curl -fsS http://127.0.0.1:8000/api/regions/grecia/watch/assets/grecia:cell:LTE_202_5_3055_1193988
+
+Frontend si limitari
+
+Afisati celulele OpenCelliD si structurile fizice OSM in grupuri
+distincte. Celulele OpenCelliD reprezinta centroizi de semnal, iar
+proximitatea nu stabileste asocierea cu o structura OSM.
+Folositi inventarul pentru ordinea inspectiilor: risk_score descrescator,
+scorurile absente sau null la final si asset_id in ordine lexicografica
+la egalitate. Ordinea nu este un plan optim de reparatii.
+Afisati false ca absenta observata a inundarii, null sau lipsa campului
+ca informatie necunoscuta. Folositi contoarele de expunere necunoscuta
+cand afisati valori zero in rezumat. Afisati separat statusul operational,
+riscul modelat si accesul estimat. dispatch_squad, tactical_action si
+why sunt continut din export, fara validare operationala in teren.
+Marcati legaturile energetice drept estimari, cu acoperirea exportului.
+Nu insumati estimarile de populatie din why sau pop_1km_est. Serviciul
+nu ruleaza inferenta ML, nu estimeaza populatia afectata si nu furnizeaza
+telemetrie, planuri de reparatii sau conexiuni energetice confirmate.

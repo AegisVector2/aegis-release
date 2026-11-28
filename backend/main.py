@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from models import Telemetry
+from models import RegionalWatchAsset, RegionalWatchInventory, RegionalWatchSummary, Telemetry
 
 from services.loader import load_scenario
 from services.regions import (
@@ -27,6 +27,12 @@ from services.recover import (
     repairable_towers
 )
 
+from services.regional_watch import (
+    InvalidWatchFilterError,
+    get_regional_watch_asset,
+    get_regional_watch_summary,
+    list_regional_watch_assets,
+)
 from services.simulation import compare_strategies
 
 from services.watch import (
@@ -162,6 +168,38 @@ def get_layer(region: str, layer: str):
         content=get_region_layer(region, layer),
         media_type="application/geo+json"
     )
+
+
+# REGIONAL WATCH
+
+
+@app.get("/api/regions/{region}/watch/summary", response_model=RegionalWatchSummary)
+def get_watch_region_summary(region: str):
+    return get_regional_watch_summary(region)
+
+
+@app.get(
+    "/api/regions/{region}/watch/assets",
+    response_model=RegionalWatchInventory,
+    response_model_exclude_unset=True,
+)
+def get_watch_region_assets(region: str, asset_type: str | None = None, risk_tier: str | None = None):
+    try:
+        return list_regional_watch_assets(region, asset_type, risk_tier)
+    except InvalidWatchFilterError as eroare:
+        raise HTTPException(status_code=422, detail=str(eroare)) from eroare
+
+
+@app.get(
+    "/api/regions/{region}/watch/assets/{asset_id}",
+    response_model=RegionalWatchAsset,
+    response_model_exclude_unset=True,
+)
+def get_watch_region_asset(region: str, asset_id: str):
+    activ = get_regional_watch_asset(region, asset_id)
+    if activ is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    return activ
 
 
 # WATCH

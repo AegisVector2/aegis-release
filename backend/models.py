@@ -116,3 +116,75 @@ class Scenario(BaseModel):
     tower_risks: list[TowerRisk] = Field(
         default_factory=list
     )
+
+
+class RegionalAssetProvenance(BaseModel):
+    source: Literal["OpenCelliD", "OSM"]
+    layer: Literal["cell_points", "physical_masts"]
+    layer_href: str
+
+
+class RegionalWatchAsset(BaseModel):
+    asset_id: str
+    source_id: str = Field(min_length=1, pattern=r"^[A-Za-z0-9_-]+$")
+    site_id: str | None = None
+    osm_id: str | None = None
+    asset_type: Literal["cell", "physical_mast"]
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    radio: str | None = None
+    risk_score: float | None = Field(default=None, allow_inf_nan=False)
+    risk_tier: Literal["Low", "Medium", "High", "Critical", "Unknown"] | None = None
+    direct_flood_prob: float | None = Field(default=None, ge=0, le=1)
+    power_cascade_risk: float | None = Field(default=None, ge=0, le=1)
+    flooded_observed: bool | None = None
+    road_access_status: str | None = None
+    crew_isolated: bool | None = None
+    dispatch_squad: str | None = None
+    tactical_action: str | None = None
+    failure_causes: list[str] | None = None
+    why: list[str] | None = None
+    operational_status: None
+    provenance: RegionalAssetProvenance
+
+
+class RegionalAssetStatistics(BaseModel):
+    total: int
+    risk_tiers: dict[str, int]
+    high_or_critical: int
+    observed_flooded: int
+    observed_not_flooded: int
+    unknown_flood_exposure: int
+    estimated_road_access: dict[str, int]
+    failure_causes: dict[str, int] | None
+    unknown_operational_status: int
+
+
+class RegionalPowerStatistics(BaseModel):
+    total: int
+    by_type: dict[str, int]
+    lines_flagged_as_intersecting_flood: int
+    estimated_cascade_links: int
+
+
+class RegionalWatchProvenance(BaseModel):
+    manifest_href: str
+    source_archive: str
+    source_manifest: str
+    event_date: str | None
+    declared_active_flood_model: str | None
+    layers: dict[str, str]
+
+
+class RegionalWatchSummary(BaseModel):
+    schema_version: Literal[1]
+    region: str
+    assets_by_type: dict[str, RegionalAssetStatistics]
+    power: RegionalPowerStatistics
+    provenance: RegionalWatchProvenance
+
+
+class RegionalWatchInventory(BaseModel):
+    schema_version: Literal[1]
+    region: str
+    assets: list[RegionalWatchAsset]
