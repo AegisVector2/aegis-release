@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "source_archive": "galati_export.zip",
+  "files": {
+    "galati_predicted_flood_zones.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_predicted_flood_zones.geojson",
+      "sha256": "cb060591ee662b9141815bbac7b0f15fb8d1085b4d2f7931c9196ad73f0dea96",
+      "size_bytes": 123640
+    },
+    "galati_flood_extent.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_flood_extent.geojson",
+      "sha256": "4ede289c7a1c5ae662200bb69ee67d15a8b6abce14ed0bc66b943d21816c76f6",
+      "size_bytes": 506342
+    },
+    "galati_telecom_impact_zones.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_telecom_impact_zones.geojson",
+      "sha256": "d8d2d81baa5d2357eb38629b1cc834d40de015f84972a6ee919330e11268719f",
+      "size_bytes": 52022
+    },
+    "galati_power_grid_scored.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_power_grid_scored.geojson",
+      "sha256": "0549c22972a4d5822662ea39492fd5bee446352367dc76d81b3f2f8a2142a78d",
+      "size_bytes": 408220
+    },
+    "galati_cascade_links.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_cascade_links.geojson",
+      "sha256": "ffb6d81a1f84b7c3d8a9c9cad6f36e449bed94dd2e71c077a5947bb637c80f20",
+      "size_bytes": 15441
+    },
+    "galati_cell_points.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_cell_points.geojson",
+      "sha256": "441292cb9d4458dba0fc50e4b67b7ea927865f88b604851607e8e448aad8d766",
+      "size_bytes": 132906
+    },
+    "galati_physical_masts.geojson": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/galati_physical_masts.geojson",
+      "sha256": "d083f54879f8c4a2a5b82fa2185c37af21e93fbdeb7289cc1a89b2f5d69456cb",
+      "size_bytes": 12874
+    },
+    "sources/model_manifest.json": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/model_manifest.json",
+      "sha256": "da9cf0a2f43937ea51d3fc3651bba3141b0b8849b913b5a9dd4b2659edc9cfa8",
+      "size_bytes": 5479
+    },
+    "sources/flood_v2_metrics.json": {
+      "stored_in_region": "galati",
+      "zip_member": "site_export/flood_v2_metrics.json",
+      "sha256": "9907ebd6980c6b87df832232d678ebcb934130c72427c324bed647b24cca94d6",
+      "size_bytes": 3942
+    }
+  }
+}

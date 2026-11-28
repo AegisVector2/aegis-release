@@ -596,3 +596,71 @@ initial deconectata este complet reconectata la finalul reparatiilor.
 
 Reparatiile sunt secventiale, iar timpul de deplasare al echipelor nu
 este inclus. Impactul este calculat pana la orizontul simularii.
+
+30. Phase III.2 - Regional Data Service
+
+Datele sunt stocate in backend/data/regions/galati si
+backend/data/regions/grecia. Fiecare regiune are sapte straturi GeoJSON,
+manifest.json pentru metadate si KPI, provenance.json pentru integritate
+si directorul sources pentru intrarile JSON de reproducere. Manifestele ML
+originale sunt pastrate separat. Sursa flood_v2_metrics.json este identica
+in ambele arhive si este pastrata o singura data in galati/sources. Evidenta
+fiecarei regiuni identifica arhiva, membrul ZIP, regiunea de stocare,
+dimensiunea in octeti si hash-ul SHA-256 al originalului.
+
+Reproducerea importului din radacina repository-ului, cu mediul existent:
+
+cd backend
+.venv/bin/python -B -m scripts.import_regions ../../ml_exports/galati_export.zip ../../ml_exports/grecia_export.zip
+
+Scriptul citeste doar membrii declarati, valideaza ambele arhive pentru
+fisierele selectate si pregateste toate destinatiile inainte de scriere.
+GeoJSON-urile si sursele JSON sunt copiate octet cu octet. Reimportul cu
+aceleasi arhive nu scrie fisiere existente. La conflict, importul raporteaza
+fisierul diferit si se opreste. Publicarea este atomica per fisier. Daca o
+eroare de I/O intrerupe importul, dupa remediere acelasi apel completeaza
+fisierele lipsa. Modelele, scripturile ML si exporturile auxiliare nu sunt
+incluse.
+
+Serviciul services/regions.py este independent de FastAPI. list_regions()
+returneaza schema_version si lista celor doua regiuni.
+get_region_manifest(region) returneaza manifestul normalizat.
+list_region_layers(region) returneaza schema_version, region si layers,
+cu numarul de features, tipurile geometrice si starea validarii.
+get_region_layer(region, layer) returneaza octetii GeoJSON originali.
+validate_regional_data() verifica integritatea fisierelor, reconstruieste
+manifestele din surse si straturi si returneaza cataloagele pe regiuni.
+
+Regiunile si straturile sunt selectate printr-un registru explicit. Caile
+pornesc de la directorul backend. Rezolvarea unei cai in afara directorului
+regional este respinsa. UnknownRegionError si UnknownLayerError indica
+selectii necunoscute. RegionalDataUnavailableError indica o cale nesigura
+sau un fisier necitibil. RegionalDataValidationError semnaleaza probleme
+de structura, geometrie, integritate sau consistenta a manifestelor.
+
+Validarea verifica FeatureCollection, tipurile, pozitiile 2D finite,
+limitele WGS84 si geometria cu Shapely. Limitele indica compatibilitatea
+coordonatelor, fara sa demonstreze sistemul original. Opt poligoane din
+galati_flood_extent.geojson sunt exceptii cunoscute, cu ID-urile 6, 9, 15,
+32, 45, 125, 166 si 172. Originalele sunt pastrate. Catalogul publica
+invalid_geometry_count, empty_geometry_count si invalid_geometry_ids.
+Orice alta geometrie invalida sau goala produce o eroare de validare.
+
+KPI-urile de numarare provin din straturile importate. Metricile publicate
+sunt raportate de ML si au sursa, domeniu si protocol. Metricile spatiale
+Flood v2 etichetate doar pe regiune pastreaza domeniul regional. KPI-urile
+din manifestul original fara provenienta suficienta pentru contractul
+comun raman in sursa. Informatiile indisponibile sunt reprezentate prin
+null sau prin flag-uri false de disponibilitate.
+
+Celulele OpenCelliD si structurile OSM sunt entitati separate. Riscul si
+expunerea nu stabilesc statusul operational. Legaturile energetice indica
+proximitate estimata. Estimarile pop_1km_est nu sunt insumate. Lipsesc din
+export zonele disjuncte de populatie si asocierea explicita Cell-Mast.
+Lipsesc statusurile observate, duratele de reparatie, accesibilitatea
+verificata si serviciile critice. Datele regionale nu sunt transformate in
+scenarii sau antene Recover. In aceasta etapa nu sunt inregistrate rute API.
+
+Testele pot rula fara arhivele externe:
+
+.venv/bin/python -B -m pytest -p no:cacheprovider -q
