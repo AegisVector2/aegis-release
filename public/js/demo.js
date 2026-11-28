@@ -127,6 +127,21 @@ function towerColorFor(asset) {
   return colors[levelFor(state.view, asset)] ?? "#7fd4ff";
 }
 
+// The towers themselves are thin lattice structures — easy to miss from
+// directly above, especially at this zoom. A bigger flat status-coloured
+// ring at ground level makes every asset spottable from a top-down view
+// regardless of how small the 3D model reads.
+function assetMarkersToGeoJSON(assets) {
+  return {
+    type: "FeatureCollection",
+    features: assets.map((a) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: a.coordinates },
+      properties: { id: a.id, color: towerColorFor(a) },
+    })),
+  };
+}
+
 // Custom WebGL layers (the tower models) don't participate in MapLibre's
 // layer-scoped click/hover events — hit-test in screen space against each
 // asset's projected position instead.
@@ -195,6 +210,21 @@ function initMap() {
   });
 
   map.on("load", () => {
+    map.addSource("command-assets-markers", { type: "geojson", data: assetMarkersToGeoJSON(state.assets) });
+    map.addLayer({
+      id: "command-assets-markers",
+      type: "circle",
+      source: "command-assets-markers",
+      paint: {
+        "circle-radius": 22,
+        "circle-color": ["get", "color"],
+        "circle-opacity": 0.22,
+        "circle-stroke-width": 4,
+        "circle-stroke-color": ["get", "color"],
+        "circle-stroke-opacity": 0.95,
+      },
+    });
+
     towerLayer = createTowerLayer("command-assets-towers");
     map.addLayer(towerLayer);
     towerLayer.setTowers(state.assets, towerHeightFor, towerColorFor);
@@ -236,6 +266,7 @@ function initMap() {
 function applyViewToMap() {
   if (!map || !towerLayer) return;
   towerLayer.setTowers(state.assets, towerHeightFor, towerColorFor);
+  map.getSource("command-assets-markers").setData(assetMarkersToGeoJSON(state.assets));
 
   const showHazards = state.view === "watch" && el("hazard-toggle")?.checked;
   const visibility = showHazards ? "visible" : "none";
