@@ -1,0 +1,15 @@
+/*
+  Liquid Glass POC — optical layer for the floating nav and segmented
+  controls only (see docs/LIQUID_GLASS.md for scope and reasoning).
+
+  The saturate boost here is a plain, universally-supported enhancement to
+  the existing backdrop-filter blur — the actual refraction/specular/
+  chromatic-fringe work happens in glass-init.js via an SVG `filter`, which
+  is layered on top of this by JS feature-detection, not by CSS.
+*/
+
+.glass-nav,
+.segmented-control {
+  backdrop-filter: blur(var(--blur-md)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--blur-md)) saturate(160%);
+}
