@@ -158,3 +158,76 @@ Va conține seturile de date simulate și datele geografice reale.
 
 tests/:
 Va conține testele automate ale componentelor backend.
+
+7. DATA/SCENARIO.JSON
+
+Conține un scenariu simulat utilizat pentru dezvoltarea și testarea algoritmilor Aegis Recover.
+
+Scenariul conține:
+- 3 antene de telecomunicații.
+- 4 zone de populație.
+- 5000 de locuitori.
+- 1 echipă de intervenție.
+- 1 serviciu esențial.
+
+Datele sunt sintetice și nu reprezintă infrastructură reală.
+
+8. SERVICES/LOADER.PY
+
+Conține funcția load_scenario(), care citește fișierul scenario.json și transformă datele în obiecte definite în models.py.
+
+Biblioteca json permite citirea datelor, iar pathlib permite localizarea fișierelor independent de directorul curent al terminalului.
+
+Obiectele sunt validate automat prin Pydantic.
+
+9. SERVICES/RECOVER.PY
+
+Funcția disconnected_population(towers, zones):
+
+- Primește lista antenelor și lista zonelor de populație.
+- Construiește o mulțime cu identificatorii antenelor operaționale.
+- Parcurge fiecare zonă de populație.
+- Verifică dacă zona este acoperită de cel puțin o antenă operațională.
+- Adună populația zonelor fără conectivitate.
+- Returnează numărul total de persoane fără conectivitate.
+
+Prin această metodă evităm numărarea multiplă a populației din zonele cu acoperire suprapusă.
+
+Funcția reprezintă baza algoritmilor de recuperare și a calculului indicatorului person-hours of lost connectivity.
+
+10. SERVICES/RECOVER.PY - ALGORITMI DE RECUPERARE
+
+Functia marginal_benefit(tower, towers, zones):
+
+Calculeaza numarul suplimentar de persoane care ar fi reconectate prin repararea unei antene. Creeaza copii ale obiectelor Tower, simuleaza reparatia si calculeaza diferenta dintre populatia deconectata initial si cea deconectata dupa reparatie.
+
+Functia repairable_towers(towers):
+
+Selecteaza antenele neoperationale care sunt accesibile echipelor de interventie.
+
+Functia conventional_strategy(towers):
+
+Reprezinta strategia de referinta. Antenele accesibile si neoperationale sunt sortate dupa identificator, fara optimizarea impactului asupra populatiei.
+
+Functia optimized_strategy(towers, zones):
+
+Implementeaza un algoritm greedy de prioritizare a reparatiilor.
+
+Pentru fiecare antena se calculeaza scorul:
+
+scor = populatie reconectata suplimentar / durata reparatiei
+
+Este selectata antena cu scorul maxim. Reparatia este simulata, iar scorurile antenelor ramase sunt recalculate.
+
+Algoritmul tine cont de suprapunerea zonelor de acoperire si nu modifica datele originale.
+
+11. TESTS/TEST_RECOVER.PY
+
+Contine teste automate implementate cu Pytest.
+
+Sunt verificate:
+- Calcularea populatiei fara conectivitate.
+- Calcularea beneficiului marginal.
+- Ordinea reparatiilor conventionale.
+- Ordinea reparatiilor optimizate.
+- Pastrarea integritatii datelor originale.
