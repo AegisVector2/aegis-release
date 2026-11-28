@@ -1,1 +1,11 @@
-/target
+# Local credentials and downloaded/generated data
+opencellidtoken
+opencellidDtoken
+data/raw/**
+!data/raw/README.md
+!data/raw/manifest.csv
+data/processed/**
+!data/processed/.gitkeep
+.venv/
+__pycache__/
+*.py[cod]
