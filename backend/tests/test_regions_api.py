@@ -83,3 +83,59 @@ def test_layer_path_traversal(client):
 
     assert raspuns.status_code == 404
     assert raspuns.json() == {"detail": "Not Found"}
+
+
+@pytest.mark.parametrize("region", ["galati", "grecia"])
+def test_get_region_forecast(client, region):
+
+    raspuns = client.get(f"/api/regions/{region}/forecast")
+
+    assert raspuns.status_code == 200
+    date = raspuns.json()
+    assert date["region"] == region
+    assert date["target_date"]
+    assert date["aois"]
+
+    strat = client.get(f"/api/regions/{region}/layers/forecast_flood_zones")
+    assert strat.status_code == 200
+    assert strat.json()["type"] == "FeatureCollection"
+
+
+def test_missing_forecast_returns_404(client, tmp_path, monkeypatch):
+
+    (tmp_path / "regions" / "galati").mkdir(parents=True)
+    monkeypatch.setattr(main, "DATA_PATH", tmp_path)
+
+    assert client.get("/api/regions/galati/forecast").status_code == 404
+    assert client.get("/api/regions/galati/layers/forecast_flood_zones").status_code == 404
+
+
+def test_run_forecast_rejects_bad_input(client):
+
+    assert client.post("/api/regions/nope/forecast/run", json={}).status_code == 404
+    assert client.post("/api/regions/galati/forecast/run", json={"date": "x"}).status_code == 422
+    assert client.post("/api/regions/galati/forecast/run", json={"date": "2999-01-01"}).status_code == 422
+
+
+def test_run_forecast_writes_result(client, tmp_path, monkeypatch):
+
+    import pandas as pd
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from services import forecast
+
+    (tmp_path / "regions" / "galati").mkdir(parents=True)
+    monkeypatch.setattr(main, "DATA_PATH", tmp_path)
+
+    # Fara retea: inlocuim calculul cu un rezultat fix
+    puncte = pd.DataFrame({"lon": [27.8], "lat": [45.6], "forecast_prob": [0.7]})
+    hexuri = gpd.GeoDataFrame({"zone_tier": ["High"], "forecast_prob": [0.7]}, geometry=[Point(27.8, 45.6).buffer(0.01)], crs="EPSG:4326")
+    rezumat = {"region": "galati", "target_date": "2026-01-02", "tier_hex_counts": {"High": 1}, "aois": [{"aoi": "EMSR758_AOI03"}]}
+    monkeypatch.setattr(forecast, "compute_region", lambda *a, **k: (dict(rezumat), hexuri, puncte))
+    monkeypatch.setattr(main, "get_flood_model", lambda: None)
+
+    raspuns = client.post("/api/regions/galati/forecast/run", json={"date": "2026-01-02"})
+
+    assert raspuns.status_code == 200
+    assert raspuns.json()["zones"]["features"][0]["properties"]["zone_tier"] == "High"
+    assert client.get("/api/regions/galati/forecast").json()["target_date"] == "2026-01-02"

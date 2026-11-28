@@ -1,8 +1,11 @@
 
 import os
 import json
+import threading
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -246,7 +249,8 @@ REGION_LAYERS = {
     "power_grid_scored",
     "cascade_links",
     "cell_points",
-    "physical_masts"
+    "physical_masts",
+    "forecast_flood_zones"
 }
 
 
@@ -297,4 +301,129 @@ def get_region_layer(region: str, layer: str):
     if layer not in REGION_LAYERS:
         raise HTTPException(status_code=404, detail="Unknown layer")
 
-    return FileResponse(cale / f"{layer}.geojson", media_type="application/geo+json")
+    fisier = cale / f"{layer}.geojson"
+
+    # Stratul de prognoza exista doar dupa rularea forecast.py
+    if not fisier.exists():
+        raise HTTPException(status_code=404, detail="Layer not available")
+
+    return FileResponse(fisier, media_type="application/geo+json")
+
+
+# Rezumatul prognozei pentru ziua urmatoare (generat de aegis-model/forecast.py)
+@app.get("/api/regions/{region}/forecast")
+def get_region_forecast(region: str):
+
+    fisier = get_region_path(region) / "forecast.json"
+
+    if not fisier.exists():
+        raise HTTPException(status_code=404, detail="No forecast available")
+
+    with open(fisier, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+# ---------------------------------------------------------------------------
+# Rulam modelul de inundatii (v4) direct din site
+# ---------------------------------------------------------------------------
+
+# Zilele de referinta din antrenare: ziua inundatiei si ziua uscata
+FORECAST_EVENTS = {
+    "galati": {"flood": "2024-09-14", "dry": "2024-08-10"},
+    "grecia": {"flood": "2023-09-07", "dry": "2023-08-10"}
+}
+
+_model = None
+_model_lock = threading.Lock()
+
+
+class ForecastRun(BaseModel):
+    date: str | None = None
+    regime: bool = True
+
+
+# Incarcam modelul o singura data, la prima cerere
+def get_flood_model():
+
+    global _model
+
+    if _model is None:
+        from services import forecast
+        _model = forecast.FloodEnsemble()
+
+    return _model
+
+
+# In ziua inundatiei comparam prognoza cu harta Copernicus a inundatiei reale
+def score_against_observed(region, target, points):
+
+    if target.isoformat() != FORECAST_EVENTS[region]["flood"]:
+        return None
+
+    import numpy as np
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+    from services import forecast
+
+    probe = pd.read_parquet(forecast.REGIONS[region]["samples"])
+    etichete = probe[~probe["is_dry_baseline"]][["lon", "lat", "flooded_observed"]]
+    comb = points[["lon", "lat", "forecast_prob"]].merge(etichete, on=["lon", "lat"])
+    y = comb["flooded_observed"].astype(int).values
+    p = comb["forecast_prob"].values
+
+    if len(np.unique(y)) < 2:
+        return None
+
+    alerta = p >= 0.5
+
+    return {
+        "points": int(len(y)),
+        "auc": round(float(roc_auc_score(y, p)), 4),
+        "flooded_mean_prob": round(float(p[y == 1].mean()), 4),
+        "dry_mean_prob": round(float(p[y == 0].mean()), 4),
+        "recall_at_50": round(float(alerta[y == 1].mean()), 4),
+        "false_alarm_at_50": round(float(alerta[y == 0].mean()), 4)
+    }
+
+
+@app.get("/api/forecast/info")
+def get_forecast_info():
+
+    azi = datetime.now(timezone.utc).date()
+
+    return {
+        "today": azi.isoformat(),
+        "tomorrow": (azi + timedelta(days=1)).isoformat(),
+        "max_date": (azi + timedelta(days=9)).isoformat(),
+        "events": FORECAST_EVENTS
+    }
+
+
+@app.post("/api/regions/{region}/forecast/run")
+def run_region_forecast(region: str, cerere: ForecastRun):
+
+    get_region_path(region)
+    from services import forecast
+
+    azi = datetime.now(timezone.utc).date()
+
+    try:
+        tinta = date.fromisoformat(cerere.date) if cerere.date else azi + timedelta(days=1)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Date must be YYYY-MM-DD")
+
+    if tinta > azi + timedelta(days=9):
+        raise HTTPException(status_code=422, detail="Forecast weather only reaches 9 days ahead")
+
+    with _model_lock:
+        try:
+            rezumat, hexuri, puncte = forecast.compute_region(
+                region, forecast.REGIONS[region], tinta, azi, get_flood_model(), cerere.regime
+            )
+        except Exception as eroare:
+            raise HTTPException(status_code=502, detail=f"Forecast failed: {eroare}")
+
+        rezumat["validation"] = score_against_observed(region, tinta, puncte)
+        forecast.write_region(DATA_PATH / "regions", rezumat, hexuri)
+
+    return {"summary": rezumat, "zones": json.loads(hexuri.to_json())}
