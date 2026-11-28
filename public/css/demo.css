@@ -1,0 +1,306 @@
+html,
+body {
+  height: 100%;
+}
+
+body.command-body {
+  margin: 0;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Top bar */
+
+.command-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--surface-border);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  flex-wrap: wrap;
+}
+
+.command-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-decoration: none;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.command-brand .nav-mark {
+  width: 20px;
+  height: 20px;
+}
+
+.view-switch {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass-soft);
+  border: 1px solid var(--surface-border);
+}
+
+.view-switch button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 0.5em 1.2em;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-switch button.is-active {
+  background: var(--accent-ice);
+  color: var(--text-on-accent);
+}
+
+.view-switch button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.command-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+  flex-wrap: wrap;
+}
+
+.scenario-select {
+  background: var(--surface-glass-soft);
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 0.4em 0.6em;
+  font-size: var(--text-small);
+}
+
+/* Main 3-column layout */
+
+.command-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 280px 1fr 340px;
+  min-height: 0;
+}
+
+.command-panel {
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.command-panel.left {
+  border-right: 1px solid var(--surface-border);
+  background: var(--bg-midnight);
+}
+
+.command-panel.right {
+  border-left: 1px solid var(--surface-border);
+  background: var(--bg-midnight);
+}
+
+.command-map-wrap {
+  position: relative;
+  min-height: 0;
+}
+
+.command-map-wrap .map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.panel-block {
+  padding: var(--space-4);
+}
+
+.panel-block h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-h3);
+  font-family: var(--font-display);
+}
+
+.panel-block h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-small);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+/* Asset list */
+
+.asset-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.asset-list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-glass-soft);
+  border: 1px solid transparent;
+  color: var(--text-primary);
+  font-size: var(--text-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.asset-list button.is-selected {
+  border-color: var(--accent-ice);
+  background: var(--surface-glass);
+}
+
+.asset-list button.is-active-step {
+  border-color: var(--status-green);
+}
+
+/* Risk / telemetry / recovery lists */
+
+.kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--text-secondary);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.kv-row:last-child {
+  border-bottom: none;
+}
+
+.event-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.event-log li {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-glass-soft);
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.event-log .event-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Recover controls */
+
+.crew-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.crew-control input[type="range"] {
+  flex: 1;
+}
+
+.strategy-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.strategy-compare .strategy-card {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-glass-soft);
+  border: 1px solid var(--surface-border);
+}
+
+.strategy-compare .strategy-card h5 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.strategy-compare .big-number {
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  color: var(--accent-ice);
+}
+
+.timeline-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Freshness / mock indicator bar */
+
+.command-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--surface-border);
+  background: var(--bg-midnight);
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 1024px) {
+  .command-main {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(260px, auto);
+    overflow-y: auto;
+  }
+
+  .command-panel.left,
+  .command-panel.right {
+    border: none;
+    border-top: 1px solid var(--surface-border);
+  }
+
+  body.command-body {
+    overflow: auto;
+  }
+}
