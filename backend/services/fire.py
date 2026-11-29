@@ -493,6 +493,8 @@ def rescore_exposure(region, out_dir=REGIONS_DIR):
     if summary_path.exists():
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         summary["exposure"] = exposure_counts(exposure)
+        from services import roads
+        summary["fire_cut_roads"] = roads.write_fire_cut_roads(region) if out_dir == REGIONS_DIR else None
         summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     return exposure
 
@@ -620,6 +622,9 @@ def run_region(region, aoi=None, model=None, progress=_noop, out_dir=REGIONS_DIR
     else:
         (rdir / "fire_perimeter.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": []}))
     (rdir / "fire_exposure.json").write_text(json.dumps(exposure, indent=1), encoding="utf-8")
+    progress("export", None, "Cutting the road network against the fire perimeter")
+    from services import roads
+    summary["fire_cut_roads"] = roads.write_fire_cut_roads(region) if out_dir == REGIONS_DIR else None
     (rdir / "fire.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     progress("done", 1.0, f"Finished in {summary['timing_s']['total']} s")
     return summary

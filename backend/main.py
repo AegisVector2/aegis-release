@@ -252,7 +252,9 @@ REGION_LAYERS = {
     "physical_masts",
     "forecast_flood_zones",
     "fire_zones",
-    "fire_perimeter"
+    "fire_perimeter",
+    "flood_cut_roads",
+    "fire_cut_roads"
 }
 
 

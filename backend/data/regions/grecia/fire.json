@@ -2,15 +2,15 @@
   "region": "grecia",
   "event_code": "GR_EMSR692_THESSALY_WILDFIRE_20230727",
   "event_name": "Thessaly wildfire season, Sentinel-2 pass of 27 Jul 2023",
-  "aoi": "EMSR692_AOI02",
-  "aoi_name": "Palamas",
+  "aoi": "EMSR692_AOI03",
+  "aoi_name": "Larissa",
   "bbox_wgs84": [
-    22.0383,
-    39.1608,
-    22.3526,
-    39.6745
+    22.2818,
+    39.4401,
+    22.7035,
+    39.8704
   ],
-  "generated_at": "2026-11-29T10:22:32+00:00",
+  "generated_at": "2026-11-29T10:44:01+00:00",
   "imagery_datetime": "2023-07-27T09:29:41.351000Z",
   "source_scenes": [
     "S2A_34SEJ_20230727_0_L2A",
@@ -33,8 +33,8 @@
   "crs": "EPSG:32634",
   "resolution_m": 30.0,
   "grid_shape": [
-    1913,
-    929
+    1613,
+    1234
   ],
   "valid_coverage": 1.0,
   "fire_cut_threshold": 0.6,
@@ -43,68 +43,68 @@
     "Moderate": 0.5,
     "Low": 0.25
   },
-  "fire_area_km2": 282.75,
-  "fire_share": 0.1768,
+  "fire_area_km2": 324.96,
+  "fire_share": 0.1814,
   "severity_area_km2": {
-    "Extreme": 164.46,
-    "Moderate": 226.32,
-    "Low": 417.5
+    "Extreme": 235.49,
+    "Moderate": 223.28,
+    "Low": 525.8
   },
-  "perimeter_polygons": 27,
-  "max_fire_prob": 0.9849,
+  "perimeter_polygons": 29,
+  "max_fire_prob": 0.998,
   "peak": {
-    "lat": 39.61845,
-    "lon": 22.30571,
-    "prob": 0.9849
+    "lat": 39.62046,
+    "lon": 22.29527,
+    "prob": 0.998
   },
   "aois": [
     {
       "aoi": "EMSR692_AOI02",
       "aoi_name": "Palamas",
-      "max_fire_prob": 0.9849,
-      "fire_area_km2": 282.75,
-      "fire_share": 0.1771
+      "max_fire_prob": 0.998,
+      "fire_area_km2": 53.11,
+      "fire_share": 0.28
     },
     {
       "aoi": "EMSR692_AOI03",
       "aoi_name": "Larissa",
-      "max_fire_prob": 0.9849,
-      "fire_area_km2": 20.78,
-      "fire_share": 0.1092
+      "max_fire_prob": 0.998,
+      "fire_area_km2": 324.76,
+      "fire_share": 0.1815
     },
     {
-      "aoi": "EMSR692_AOI05",
-      "aoi_name": "Karditsa",
-      "max_fire_prob": 0.8769,
-      "fire_area_km2": 7.53,
-      "fire_share": 0.1938
+      "aoi": "EMSR692_AOI04",
+      "aoi_name": "Stefanovikio",
+      "max_fire_prob": 0.9943,
+      "fire_area_km2": 177.12,
+      "fire_share": 0.2093
     },
     {
       "aoi": "EMSR692_AOI06",
       "aoi_name": "Keramidi",
-      "max_fire_prob": 0.9849,
-      "fire_area_km2": 96.53,
-      "fire_share": 0.1525
+      "max_fire_prob": 0.998,
+      "fire_area_km2": 63.25,
+      "fire_share": 0.2023
     },
     {
       "aoi": "EMSR692_AOI07",
       "aoi_name": "Kalamaki",
-      "max_fire_prob": 0.4055,
-      "fire_area_km2": 0.0,
-      "fire_share": 0.0
+      "max_fire_prob": 0.9943,
+      "fire_area_km2": 237.07,
+      "fire_share": 0.1634
     }
   ],
   "exposure": {
-    "masts_scored": 0,
-    "masts_fire_cut": 0,
-    "cells_scored": 7,
-    "cells_fire_cut": 0,
-    "power_lines_scored": 12,
-    "power_lines_fire_cut": 4
+    "masts_scored": 34,
+    "masts_fire_cut": 1,
+    "cells_scored": 255,
+    "cells_fire_cut": 14,
+    "power_lines_scored": 48,
+    "power_lines_fire_cut": 25
   },
   "timing_s": {
-    "download": 44.8,
-    "inference": 4.0,
-    "total": 49.1
+    "download": 0.3,
+    "inference": 4.5,
+    "total": 5.2
   }
 }

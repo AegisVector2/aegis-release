@@ -89,11 +89,16 @@ cd aegis-backend/backend
 .venv/bin/python -m services.forecast --date 2023-09-07 --region grecia
 .venv/bin/python -m services.fire                              # wildfire: all of Thessaly
 .venv/bin/python -m services.fire --aoi EMSR692_AOI03          # wildfire: Larissa only
+.venv/bin/python -m services.roads                             # blocked roads (flood + fire) for every region
 ```
+
+Road networks are OpenStreetMap extracts in `backend/data/roads/`. A wildfire run rebuilds the
+fire-cut roads by itself; run `services.roads` after changing flood layers or the road data.
 
 Outputs go to `backend/data/regions/<region>/` and the API serves them straight away.
 To publish new results on the deployed site, copy `fire.json`, `fire_exposure.json`,
-`fire_zones.geojson` and `fire_perimeter.geojson` into `aegis-frontend/public/data/regions/grecia/`.
+`fire_zones.geojson`, `fire_perimeter.geojson`, `fire_cut_roads.geojson` and `flood_cut_roads.geojson`
+into `aegis-frontend/public/data/regions/<region>/`.
 
 ## 5. Tests
 
