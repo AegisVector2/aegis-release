@@ -164,6 +164,31 @@ body.command-body {
   font-size: var(--text-small);
 }
 
+.intel-flood-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.intel-flood-controls[hidden] {
+  display: none;
+}
+
+/* Flood / Wildfire selector: only one hazard is drawn at a time */
+.intel-hazard button {
+  padding: 0.45em 1.1em;
+}
+
+.intel-hazard button[data-hazard="fire"].is-active {
+  background: #fb923c;
+}
+
+.intel-hazard button:focus-visible {
+  outline: 2px solid var(--accent-ice);
+  outline-offset: 2px;
+}
+
 .intel-status:not(:empty) {
   position: absolute;
   z-index: 5;
@@ -234,13 +259,20 @@ body.command-body {
   font-size: var(--text-caption);
 }
 
-/* Flood model run card (bottom-right of the map, clear of the attribution) */
-.intel-run-card {
+/* Model run cards (stacked bottom-right of the map, clear of the attribution) */
+.intel-run-stack {
   position: absolute;
   right: var(--space-4);
   bottom: calc(var(--space-4) + 22px);
   z-index: 6;
   width: min(300px, calc(100% - 2 * var(--space-4)));
+  max-height: calc(100% - 2 * var(--space-4) - 22px);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.intel-run-card {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
@@ -375,10 +407,58 @@ body.command-body {
   opacity: 0.8;
 }
 
+.intel-fire-card .intel-run-button {
+  background: #fb923c;
+  box-shadow: 0 6px 20px rgba(251, 146, 60, 0.28);
+}
+
+.intel-fire-card .intel-run-button:hover:not(:disabled) {
+  box-shadow: 0 10px 26px rgba(251, 146, 60, 0.4);
+}
+
+.intel-progress {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-border);
+}
+
+.intel-progress i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: #fb923c;
+  transition: width 0.4s var(--ease-out);
+}
+
+.intel-progress.is-indeterminate i {
+  width: 30% !important;
+  animation: intel-progress-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes intel-progress-slide {
+  from { left: -30%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intel-progress.is-indeterminate i {
+    animation: none;
+    width: 100% !important;
+    opacity: 0.5;
+  }
+}
+
+.intel-kpi-fire {
+  border-color: rgba(185, 28, 28, 0.5);
+}
+
 @media (max-width: 680px) {
-  .intel-run-card {
+  .intel-run-stack {
     position: static;
     width: auto;
+    max-height: none;
     margin: var(--space-3);
   }
 }

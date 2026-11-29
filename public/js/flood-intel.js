@@ -1,4 +1,5 @@
 import { createTowerLayer } from "./tower-layer.js";
+import { createFireIntel, withFireExposure, fireDetailRows, fireColors } from "./fire-intel.js";
 import {
   listRegions, getRegionManifest, getRegionLayer, getRegionForecast, getForecastInfo, runRegionForecast,
 } from "./services/regions.js";
@@ -62,6 +63,33 @@ const layers = [
     "fill-extrusion-height": ["match", ["get", "risk_tier"], ...Object.entries(cellHeights).flat(), cellHeights.Low],
   } },
 ];
+
+// ---- Hazard layers: the map shows either flood or wildfire, never both ----
+// Flood-only layers are hidden in wildfire mode; the shared infrastructure
+// (cells, masts, power grid) stays, recoloured by the selected hazard.
+const floodOnlySources = new Set([
+  "predicted_flood_zones", forecastSource, "flood_extent", "telecom_impact_zones", "cascade_links",
+]);
+const fireSeverity = ["coalesce", ["get", "fire_severity_class"], "Not scored"];
+const fireAssetColors = { None: "#16a34a", ...fireColors };
+const unscored = "#64748b";
+const fireAssetColor = ["match", fireSeverity, ...Object.entries(fireAssetColors).flat(), unscored];
+const fireCellHeights = { None: cellHeights.Low, Low: cellHeights.Medium, Moderate: cellHeights.High, Extreme: cellHeights.Critical };
+const fireMastHeights = { None: mastHeights.Low, Low: mastHeights.Medium, Moderate: mastHeights.High, Extreme: mastHeights.Critical };
+const firePowerColor = ["case", ["!", ["has", "power_fire_prob"]], unscored,
+  ["interpolate", ["linear"], ["get", "power_fire_prob"], 0, "#16a34a", 0.25, "#fbbf24", 0.6, "#f97316", 0.85, "#b91c1c"]];
+const hazardPaint = {
+  flood: {
+    cellColor: tierColor,
+    cellHeight: ["match", ["get", "risk_tier"], ...Object.entries(cellHeights).flat(), cellHeights.Low],
+    power: powerColor,
+  },
+  fire: {
+    cellColor: fireAssetColor,
+    cellHeight: ["match", fireSeverity, ...Object.entries(fireCellHeights).flat(), cellHeights.Low],
+    power: firePowerColor,
+  },
+};
 
 function hexagonCells(collection) {
   return {
@@ -149,6 +177,33 @@ function propertyList(value) {
     }
   }
   return Array.isArray(value) ? value : [];
+}
+
+function renderFireDetail(panel, properties) {
+  const section = node("section", null, "glass-panel panel-block intel-detail");
+  const severity = properties.fire_severity_class ?? "Not scored";
+  const badge = node("span", properties.direct_fire_prob == null ? "Outside the wildfire grid"
+    : `${severity} · ${percent(properties.direct_fire_prob)} fire`, "intel-chip");
+  badge.style.borderColor = fireAssetColors[severity] ?? unscored;
+  const precision = properties.location_precision;
+  const category = properties.asset_category ?? "Asset";
+  section.append(node("h3", properties.site_id ?? "Asset"), badge,
+    node("p", precision ? `${category} (${precision})` : category));
+  const rows = [
+    ...fireDetailRows(properties),
+    ["Inside fire perimeter", properties.fire_cut == null ? "—" : properties.fire_cut ? "Yes (p ≥ 60%)" : "No"],
+    ["Direct Flood (for the combined score)", percent(properties.direct_flood_prob)],
+    ["Est. Residents (1km)", display(properties.pop_1km_est)],
+  ];
+  const list = node("dl");
+  for (const [label, value] of rows) {
+    const row = node("div", null, "kv-row");
+    row.append(node("dt", label), node("dd", value));
+    list.append(row);
+  }
+  section.append(list, node("p", "Wildfire probability is the Sen2Fire U-Net's maximum within ~90 m of the asset, "
+    + "combined with its flood probability by Noisy-OR.", "map-legend-note"));
+  panel.replaceChildren(section);
 }
 
 function renderDetail(panel, properties) {
@@ -280,8 +335,10 @@ function renderForecastDetail(panel, properties, forecast) {
 
 export function createFloodIntel({
   kpiPanel, rightPanel, regionSelect, observed, forecastToggle, runPreset, runDate, runButton, runResult, runCard,
-  cascade, status, legend,
+  cascade, status, legend, hazardButtons, floodControls, fire: fireElements,
 }) {
+  const fire = createFireIntel({ kpiPanel, rightPanel, ...fireElements });
+  let hazard = "flood";
   let forecastInfo;
   let map;
   const mastLayer = createTowerLayer("intel-masts");
@@ -290,7 +347,13 @@ export function createFloodIntel({
   let regionData;
   let bounds;
 
-  const mastHeight = ({ properties }) => mastHeights[properties.risk_tier] ?? mastHeights.Low;
+  const mastHeight = ({ properties }) => hazard === "fire"
+    ? fireMastHeights[properties.fire_severity_class] ?? mastHeights.Low
+    : mastHeights[properties.risk_tier] ?? mastHeights.Low;
+  const mastColor = ({ properties }) => hazard === "fire"
+    ? fireAssetColors[properties.fire_severity_class] ?? unscored
+    : tiers[properties.risk_tier] ?? "#8a94a6";
+  const showDetail = (properties) => (hazard === "fire" ? renderFireDetail : renderDetail)(rightPanel, properties);
 
   // Custom layers have no rendered features to query. Test the projected tower
   // from its ground anchor to its beacon so the upper mesh stays clickable at high zoom.
@@ -315,10 +378,132 @@ export function createFloodIntel({
     return closest;
   }
 
+  // Copies each asset's wildfire score (from the last fire run) into its properties.
+  function mergeFireExposure(collections, exposure) {
+    if (!exposure) return collections;
+    return collections.map((collection, i) => {
+      if (layerNames[i] === "physical_masts") return withFireExposure(collection, exposure.masts);
+      if (layerNames[i] === "cell_points") return withFireExposure(collection, exposure.cells);
+      if (layerNames[i] === "power_grid_scored") return withFireExposure(collection, exposure.power_lines, "id");
+      return collection;
+    });
+  }
+
+  // After a fire run: refresh asset scores and KPIs without refitting the map.
+  function applyFireRun(exposure) {
+    if (!regionData) return;
+    regionData.collections = mergeFireExposure(regionData.collections, exposure);
+    regionData.collections.forEach((collection, i) => {
+      const name = layerNames[i];
+      if (name === "physical_masts") {
+        const byId = new Map(collection.features.map(({ properties }) => [properties?.site_id, properties]));
+        masts = masts.map((mast) => ({ ...mast, properties: byId.get(mast.properties.site_id) ?? mast.properties }));
+      } else if (name === "cell_points" && map) {
+        map.getSource(`intel-${name}`).setData(hexagonCells(collection));
+      } else if (name === "power_grid_scored" && map) {
+        map.getSource(`intel-${name}`).setData(powerMarkers(collection));
+      }
+    });
+    applyHazardStyle();
+    renderPanels();
+    updateHazardAvailability();
+  }
+
+  // ---- Hazard selector ------------------------------------------------------
+  function applyHazardStyle() {
+    if (!map) return;
+    const paint = hazardPaint[hazard];
+    map.setPaintProperty(cellId, "fill-extrusion-color", paint.cellColor);
+    map.setPaintProperty(cellId, "fill-extrusion-height", paint.cellHeight);
+    map.setPaintProperty("intel-grid", "line-color", paint.power);
+    map.setPaintProperty("intel-substations", "icon-color", paint.power);
+    mastLayer.setTowers(masts, mastHeight, mastColor);
+  }
+
+  function renderPanels() {
+    kpiPanel.replaceChildren();
+    if (!regionData) return;
+    if (hazard === "flood") {
+      renderKpis(kpiPanel, regionData.region, regionData.manifest);
+      renderForecast(kpiPanel, regionData.forecast);
+    } else {
+      fire.renderKpis();
+    }
+  }
+
+  function legendList(entries) {
+    const list = node("ul");
+    for (const [label, color] of entries) {
+      const item = node("li");
+      const dot = node("span", null, "status-dot");
+      dot.style.background = color;
+      item.append(dot, label);
+      list.append(item);
+    }
+    return list;
+  }
+
+  function renderLegend() {
+    if (hazard === "flood") {
+      legend.replaceChildren(node("h4", "Flood risk tiers"), legendList(Object.entries(tiers)),
+        node("p", "Hexagons mark cells. Lattice towers mark physical masts. Height represents flood risk. "
+          + "Flat coloured hexes are the next-day flood forecast.", "map-legend-note"));
+    } else {
+      legend.replaceChildren(node("h4", "Wildfire severity"),
+        legendList([["Outside fire (< 25%)", fireAssetColors.None], ["Low (25–50%)", fireColors.Low],
+          ["Moderate (50–75%)", fireColors.Moderate], ["Extreme (≥ 75%)", fireColors.Extreme],
+          ["Not scored", unscored]]),
+        node("p", "Fills are predicted fire zones; the dark line is the fire perimeter (p ≥ 60%). "
+          + "Cells, masts and power lines are coloured by their wildfire exposure.", "map-legend-note"));
+    }
+  }
+
+  function updateFloodCard() {
+    runCard.hidden = !(forecastInfo && hazard === "flood");
+  }
+
+  function setHazard(next) {
+    hazard = next;
+    for (const button of hazardButtons) {
+      const on = button.dataset.hazard === hazard;
+      button.classList.toggle("is-active", on);
+      button.setAttribute("aria-checked", String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+    floodControls.hidden = hazard !== "flood";
+    fire.setActive(hazard === "fire");
+    updateFloodCard();
+    applyHazardStyle();
+    updateVisibility();
+    renderPanels();
+    renderLegend();
+    if (regionData) showPrompt();
+  }
+
+  function updateHazardAvailability() {
+    const fireButton = [...hazardButtons].find((b) => b.dataset.hazard === "fire");
+    const available = fire.available();
+    fireButton.disabled = !available;
+    fireButton.title = available ? "" : "No wildfire model for this region";
+    if (!available && hazard === "fire") setHazard("flood");
+  }
+
+  for (const button of hazardButtons) {
+    button.addEventListener("click", () => { if (!button.disabled) setHazard(button.dataset.hazard); });
+    button.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const enabled = [...hazardButtons].filter((b) => !b.disabled);
+      const next = enabled[(enabled.indexOf(button) + (event.key === "ArrowRight" ? 1 : enabled.length - 1)) % enabled.length];
+      next.focus();
+      setHazard(next.dataset.hazard);
+    });
+  }
+
   function updateVisibility() {
     if (!map) return;
     for (const layer of layers) {
-      const visible = regionData && (layer.source !== "flood_extent" || observed.checked)
+      const visible = regionData && (hazard === "flood" || !floodOnlySources.has(layer.source))
+        && (layer.source !== "flood_extent" || observed.checked)
         && (layer.source !== forecastSource || (forecastToggle.checked && regionData.forecast));
       map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
     }
@@ -334,7 +519,7 @@ export function createFloodIntel({
 
   function drawRegion() {
     if (!map || !regionData) return;
-    const { region, manifest, collections, forecast, forecastZones } = regionData;
+    const { collections, forecast, forecastZones } = regionData;
     map.getSource(`intel-${forecastSource}`).setData(forecastZones ?? emptyCollection);
     collections.forEach((collection, i) => {
       const name = layerNames[i];
@@ -344,7 +529,6 @@ export function createFloodIntel({
           coordinates: feature.geometry.coordinates,
           properties: feature.properties,
         }));
-        mastLayer.setTowers(masts, mastHeight, ({ properties }) => tiers[properties.risk_tier] ?? "#8a94a6");
         return;
       }
       let data = collection;
@@ -353,8 +537,8 @@ export function createFloodIntel({
       map.getSource(`intel-${name}`).setData(data);
     });
     bounds = regionBounds(collections);
-    renderKpis(kpiPanel, region, manifest);
-    renderForecast(kpiPanel, forecast);
+    applyHazardStyle();
+    renderPanels();
     showOutcome(forecast);
     map.resize();
     showPrompt();
@@ -377,14 +561,16 @@ export function createFloodIntel({
     try {
       // The forecast is optional: a region still loads if forecast.py has not run yet.
       const optional = (promise) => promise.catch((error) => (error.status === 404 ? null : Promise.reject(error)));
-      const [manifest, forecast, forecastZones, ...collections] = await Promise.all([
+      const [manifest, forecast, forecastZones, fireExposure, ...collections] = await Promise.all([
         getRegionManifest(region),
         optional(getRegionForecast(region)),
         optional(getRegionLayer(region, forecastSource)),
+        fire.load(region).catch((error) => { console.error(error); return null; }),
         ...layerNames.map((layer) => getRegionLayer(region, layer)),
       ]);
       if (currentRequest !== request) return;
-      regionData = { region, manifest, collections, forecast, forecastZones };
+      regionData = { region, manifest, collections: mergeFireExposure(collections, fireExposure), forecast, forecastZones };
+      updateHazardAvailability();
       drawRegion();
       status.textContent = map ? "" : "Loading map…";
     } catch (error) {
@@ -396,17 +582,8 @@ export function createFloodIntel({
   }
 
   async function enter() {
-    const legendList = node("ul");
-    for (const [tier, color] of Object.entries(tiers)) {
-      const item = node("li");
-      const dot = node("span", null, "status-dot");
-      dot.style.background = color;
-      item.append(dot, tier);
-      legendList.append(item);
-    }
-    legend.replaceChildren(node("h4", "Flood Intel risk tiers"), legendList,
-      node("p", "Hexagons mark cells. Lattice towers mark physical masts. Height represents risk. "
-        + "Flat coloured hexes are the next-day flood forecast.", "map-legend-note"));
+    await fire.init(applyFireRun);
+    renderLegend();
     status.textContent = "Loading regions…";
     try {
       const { regions } = await listRegions();
@@ -415,8 +592,10 @@ export function createFloodIntel({
       }
       regionSelect.disabled = !regions.length;
       regionSelect.value = regions[0]?.id ?? "";
-      if (regionSelect.value) await loadRegion(regionSelect.value);
-      else status.textContent = "No regions available.";
+      if (regionSelect.value) {
+        await loadRegion(regionSelect.value);
+        fire.resume(applyFireRun);
+      } else status.textContent = "No regions available.";
     } catch (error) {
       status.textContent = "Could not load regions. Reload the page to retry.";
       console.error(error);
@@ -487,8 +666,7 @@ export function createFloodIntel({
       regionData.forecastZones = zones;
       forecastToggle.checked = true;
       map?.getSource(`intel-${forecastSource}`).setData(zones);
-      renderKpis(kpiPanel, region, regionData.manifest);
-      renderForecast(kpiPanel, summary);
+      renderPanels();
       updateVisibility();
       clearInterval(tick);
       showOutcome(summary);
@@ -511,9 +689,10 @@ export function createFloodIntel({
     forecastInfo = info;
     runDate.max = info.max_date;
     applyPreset();
-    runCard.hidden = false;
+    updateFloodCard();
   }).catch(() => {
-    runCard.hidden = true;
+    forecastInfo = undefined;
+    updateFloodCard();
   });
   observed.addEventListener("change", updateVisibility);
   forecastToggle.addEventListener("change", updateVisibility);
@@ -533,24 +712,30 @@ export function createFloodIntel({
       for (const layer of layers) {
         map.addLayer({ ...layer, source: `intel-${layer.source}`, layout: { ...layer.layout, visibility: "none" } });
       }
+      fire.attachMap(map, cellId);
       map.addLayer(mastLayer);
       if (cascade.value) map.setFilter(cascadeId, ["==", ["get", "risk_tier"], cascade.value]);
+      setHazard(hazard);
       if (regionData) {
         drawRegion();
         status.textContent = "";
       }
       map.on("click", cellId, (event) => {
         if (regionData && !mastNearPoint(event.point)) {
-          renderDetail(rightPanel, event.features[0].properties);
+          showDetail(event.features[0].properties);
         }
       });
       map.on("click", (event) => {
         const mast = mastNearPoint(event.point);
         if (mast) {
-          renderDetail(rightPanel, mast.properties);
+          showDetail(mast.properties);
           return;
         }
         if (!regionData || map.queryRenderedFeatures(event.point, { layers: [cellId] }).length) return;
+        if (hazard === "fire") {
+          fire.zoneAt(event.point);
+          return;
+        }
         const [zone] = map.getLayer(forecastId) ? map.queryRenderedFeatures(event.point, { layers: [forecastId] }) : [];
         if (zone) renderForecastDetail(rightPanel, zone.properties, regionData.forecast);
       });

@@ -6,7 +6,7 @@
   <title>Aegis Command — Aegis Vector</title>
   <meta
     name="description"
-    content="Aegis Command: regional flood and infrastructure risk intelligence for the Aegis Vector platform."
+    content="Aegis Command: regional flood, wildfire and infrastructure risk intelligence for the Aegis Vector platform."
   />
   <link
     rel="icon"
@@ -45,6 +45,11 @@
     <section class="command-map-wrap">
       <div class="map-canvas" id="command-map"></div>
       <div class="map-mode-switch" id="intel-controls">
+        <div class="segmented-control intel-hazard" role="radiogroup" aria-label="Hazard layer">
+          <button type="button" role="radio" data-hazard="flood" class="is-active" aria-checked="true">Flood</button>
+          <button type="button" role="radio" data-hazard="fire" aria-checked="false" tabindex="-1">Wildfire</button>
+        </div>
+        <div class="intel-flood-controls" id="intel-flood-controls">
         <label><input type="checkbox" id="intel-observed" checked /> Observed Flood</label>
         <label><input type="checkbox" id="intel-forecast" checked /> Next-day Forecast</label>
         <select class="scenario-select" id="intel-cascade-tier" aria-label="Cascade risk tier">
@@ -54,8 +59,21 @@
           <option value="High">Cascade: High</option>
           <option value="Critical">Cascade: Critical</option>
         </select>
+        </div>
       </div>
       <div class="map-legend" id="command-legend"></div>
+      <div class="intel-run-stack">
+      <section class="intel-run-card intel-fire-card" id="intel-fire-card" aria-labelledby="intel-fire-title" hidden>
+        <header>
+          <h3 id="intel-fire-title">Wildfire model</h3>
+          <span>Sen2Fire U-Net · Sentinel-2</span>
+        </header>
+        <div class="intel-run-fields">
+          <select id="intel-fire-aoi" aria-label="Wildfire area"></select>
+        </div>
+        <button type="button" class="intel-run-button" id="intel-fire-run">Run wildfire model</button>
+        <div class="intel-run-result" id="intel-fire-result" role="status" aria-live="polite"></div>
+      </section>
       <section class="intel-run-card" id="intel-run-card" aria-labelledby="intel-run-title" hidden>
         <header>
           <h3 id="intel-run-title">Flood model</h3>
@@ -73,6 +91,7 @@
         <button type="button" class="intel-run-button" id="intel-run">Run model</button>
         <div class="intel-run-result" id="intel-run-result" role="status" aria-live="polite"></div>
       </section>
+      </div>
       <div class="intel-status" id="intel-status" role="status"></div>
     </section>
 

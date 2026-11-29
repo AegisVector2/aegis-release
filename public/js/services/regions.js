@@ -24,3 +24,25 @@ export function getRegionForecast(region) {
 export function getRegionLayer(region, layer) {
   return realGet(`/regions/${encodeURIComponent(region)}/layers/${encodeURIComponent(layer)}`);
 }
+
+// ---- Wildfire (Sen2Fire U-Net on Sentinel-2) ------------------------------
+export function getFireInfo() {
+  return realGet("/fire/info");
+}
+
+export function getRegionFire(region) {
+  return realGet(`/regions/${encodeURIComponent(region)}/fire`);
+}
+
+export function getRegionFireExposure(region) {
+  return realGet(`/regions/${encodeURIComponent(region)}/fire/exposure`);
+}
+
+// Starts a background run; poll getRegionFireRun() for progress.
+export function runRegionFire(region, aoi) {
+  return realPost(`/regions/${encodeURIComponent(region)}/fire/run`, { aoi });
+}
+
+export function getRegionFireRun(region) {
+  return realGet(`/regions/${encodeURIComponent(region)}/fire/run`);
+}

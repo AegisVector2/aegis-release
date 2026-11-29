@@ -16,6 +16,14 @@ const floodIntel = createFloodIntel({
   cascade: el("intel-cascade-tier"),
   status: el("intel-status"),
   legend: el("command-legend"),
+  hazardButtons: document.querySelectorAll("#intel-controls [data-hazard]"),
+  floodControls: el("intel-flood-controls"),
+  fire: {
+    card: el("intel-fire-card"),
+    aoiSelect: el("intel-fire-aoi"),
+    button: el("intel-fire-run"),
+    result: el("intel-fire-result"),
+  },
 });
 
 class ResetViewControl {

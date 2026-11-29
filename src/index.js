@@ -14,7 +14,17 @@ const REGION_LAYERS = new Set([
   "cascade_links",
   "cell_points",
   "physical_masts",
+  "forecast_flood_zones",
+  "fire_zones",
+  "fire_perimeter",
 ]);
+
+// Stored model outputs: [region, ...path] -> bundled JSON file.
+const REGION_JSON = {
+  forecast: "forecast.json",
+  fire: "fire.json",
+  "fire/exposure": "fire_exposure.json",
+};
 
 const notFound = (detail) => Response.json({ detail }, { status: 404 });
 
@@ -29,7 +39,7 @@ async function assetJSON(env, request, path) {
 }
 
 async function handleRegions(request, env, parts) {
-  // parts: [] | [region, "manifest"] | [region, "layers", layer]
+  // parts: [] | [region, "manifest"] | [region, "layers", layer] | [region, "forecast" | "fire" | "fire", "exposure"]
   if (parts.length === 0) {
     return Response.json({
       regions: Object.entries(REGIONS).map(([id, name]) => ({ id, name })),
@@ -54,6 +64,15 @@ async function handleRegions(request, env, parts) {
     if (!res.ok) return notFound("Layer file missing");
     const headers = new Headers(res.headers);
     headers.set("Content-Type", "application/geo+json");
+    return new Response(res.body, { status: 200, headers });
+  }
+
+  const file = REGION_JSON[parts.slice(1).join("/")];
+  if (file) {
+    const res = await asset(env, request, `${region}/${file}`);
+    if (!res.ok) return notFound("No stored result for this region");
+    const headers = new Headers(res.headers);
+    headers.set("Content-Type", "application/json");
     return new Response(res.body, { status: 200, headers });
   }
 
