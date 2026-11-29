@@ -1,37 +1,24 @@
-"""
-Aegis Vector - wildfire perimeter prediction (Sen2Fire boundary U-Net).
+# Wildfire prediction with the Sen2Fire U-Net.
+#
+# What it does (same steps as the notebook firepred.ipynb):
+#   1. download the 12 Sentinel-2 bands for the 5 tiles from the Earth Search archive (no API key)
+#      and put them on a 30 m grid. The result is cached in data/cache/fire so the second run is fast.
+#   2. build the 15 channels the model was trained on (12 bands + aerosol + NBR + SWIR ratio)
+#   3. run the network over the picture in 512x512 tiles (50% overlap) and average the overlaps
+#   4. save fire_prob.tif, fire_zones.geojson, fire_perimeter.geojson, fire_exposure.json,
+#      fire_cut_roads.geojson and fire.json
+#
+# Run it:
+#   python -m services.fire
+#   python -m services.fire --aoi EMSR692_AOI03
 
-Runs the trained WildfireResNet34ASPPUNet on a real Sentinel-2 L2A mosaic and
-writes map layers the backend serves. Mirrors the Colab notebook
-(greecefire/firepred.ipynb, cells UDvjGQ0JkynZ / A-B_pmv3rhDa / o_qQ2-X7sFm4):
-
-  1. Fetch the 12 Sen2Fire bands (B1..B9, B8A, B11, B12) for the configured
-     same-pass Sentinel-2 L2A tiles from the public Earth Search STAC/COG
-     archive (no API key), resampled onto a 30 m UTM grid over the region.
-     Reads are decimated so GDAL uses the COG overviews. The mosaic is cached
-     on disk, so only the first run downloads anything.
-  2. Build the 15 model channels exactly like training: 12 bands, the
-     Sentinel-5P aerosol channel, NBR and the SWIR fire ratio. No aerosol
-     product is fetched, so (like the notebook) that channel is held at its
-     training mean, i.e. it contributes nothing.
-  3. Normalise with the checkpoint's ch_mean/ch_std, run 512x512 sliding-window
-     inference with 50% overlap blending, threshold at the calibrated 0.60.
-  4. Export: fire_prob.tif (float32), fire_zones.geojson (severity polygons),
-     fire_perimeter.geojson (p >= threshold), fire_exposure.json (masts, cells
-     and power lines scored against the fire map and Noisy-OR fused with their
-     flood probability) and fire.json (run summary).
-
-Used by POST /api/regions/{region}/fire/run, and also runnable:
-  .venv/bin/python -m services.fire                 # full EMSR692 extent
-  .venv/bin/python -m services.fire --aoi EMSR692_AOI03
-"""
 import argparse
 import hashlib
 import json
 import os
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,26 +30,30 @@ CACHE_DIR = DATA_DIR / "cache" / "fire"
 REGIONS_DIR = DATA_DIR / "regions"
 
 STAC_ITEM = "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/{}"
-# Sen2Fire 12-band order: B1, B2, B3, B4, B5, B6, B7, B8, B8A, B9, B11, B12
-S2_ASSET_KEYS = [
-    "coastal", "blue", "green", "red", "rededge1", "rededge2", "rededge3",
-    "nir", "nir08", "nir09", "swir16", "swir22",
-]
-TARGET_RES = 30.0
-SEVERITY = [(0.75, 3, "Extreme"), (0.50, 2, "Moderate"), (0.25, 1, "Low")]
-SEVERITY_LABELS = {0: "None", 1: "Low", 2: "Moderate", 3: "Extreme"}
+
+# the 12 bands in the order the model expects: B1, B2, B3, B4, B5, B6, B7, B8, B8A, B9, B11, B12
+BAND_NAMES = ["coastal", "blue", "green", "red", "rededge1", "rededge2", "rededge3",
+              "nir", "nir08", "nir09", "swir16", "swir22"]
+
+PIXEL_SIZE = 30.0  # metres
+
+# fire probability limits for the severity classes
+LOW_LIMIT = 0.25
+MODERATE_LIMIT = 0.50
+EXTREME_LIMIT = 0.75
+SEVERITY_NAMES = {0: "None", 1: "Low", 2: "Moderate", 3: "Extreme"}
 
 REGIONS = {
     "grecia": {
         "event_code": "GR_EMSR692_THESSALY_WILDFIRE_20230727",
         "event_name": "Thessaly wildfire season, Sentinel-2 pass of 27 Jul 2023",
         "crs": "EPSG:32634",
-        # Same 5-tile, same-pass Sentinel-2A overpass the notebook used.
+        # 5 tiles from the same Sentinel-2A pass
         "scenes": [
             "S2A_34SEJ_20230727_0_L2A", "S2A_34SFJ_20230727_0_L2A", "S2A_34SGJ_20230727_0_L2A",
             "S2A_34TEK_20230727_0_L2A", "S2A_34TFK_20230727_0_L2A",
         ],
-        # Copernicus EMSR692 AOI bounding boxes (min_lon, min_lat, max_lon, max_lat).
+        # areas: (name, (min_lon, min_lat, max_lon, max_lat))
         "aois": {
             "EMSR692_ALL": ("All EMSR692 AOIs (Thessaly)", (21.3975, 39.0722, 23.5506, 40.0392)),
             "EMSR692_AOI02": ("Palamas", (22.0383, 39.1608, 22.3526, 39.6745)),
@@ -76,6 +67,7 @@ REGIONS = {
     },
 }
 
+# settings so GDAL can read the cloud geotiffs faster
 os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
 os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif")
 os.environ.setdefault("GDAL_HTTP_MULTIPLEX", "YES")
@@ -84,504 +76,590 @@ os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "4")
 os.environ.setdefault("GDAL_HTTP_RETRY_DELAY", "2")
 
 
-def _noop(stage, fraction=None, detail=None):
+def no_progress(stage, fraction=None, detail=None):
     pass
 
 
-# --------------------------------------------------------------------------- model
-def build_model(in_ch=15):
-    """WildfireResNet34ASPPUNet, identical layer layout to the training notebook."""
-    import torch
-    import torch.nn as nn
-    import torch.nn.functional as F
-    from torchvision.models import resnet34
-
-    class ASPP(nn.Module):
-        def __init__(self, in_c, out_c, rates=(1, 2, 4, 8)):
-            super().__init__()
-            self.branches = nn.ModuleList([
-                nn.Sequential(
-                    nn.Conv2d(in_c, out_c, 1 if r == 1 else 3, padding=0 if r == 1 else r, dilation=r, bias=False),
-                    nn.BatchNorm2d(out_c), nn.SiLU(inplace=True),
-                ) for r in rates
-            ])
-            self.global_pool = nn.Sequential(
-                nn.AdaptiveAvgPool2d(1), nn.Conv2d(in_c, out_c, 1, bias=False),
-                nn.BatchNorm2d(out_c), nn.SiLU(inplace=True),
-            )
-            self.proj = nn.Sequential(
-                nn.Conv2d(out_c * (len(rates) + 1), out_c, 1, bias=False),
-                nn.BatchNorm2d(out_c), nn.SiLU(inplace=True), nn.Dropout2d(0.2),
-            )
-
-        def forward(self, x):
-            h, w = x.shape[2:]
-            feats = [b(x) for b in self.branches]
-            feats.append(F.interpolate(self.global_pool(x), size=(h, w), mode="bilinear", align_corners=False))
-            return self.proj(torch.cat(feats, dim=1))
-
-    class AttentionGate(nn.Module):
-        def __init__(self, g_ch, x_ch, inter_ch):
-            super().__init__()
-            self.Wg = nn.Sequential(nn.Conv2d(g_ch, inter_ch, 1, bias=False), nn.BatchNorm2d(inter_ch))
-            self.Wx = nn.Sequential(nn.Conv2d(x_ch, inter_ch, 1, bias=False), nn.BatchNorm2d(inter_ch))
-            self.psi = nn.Sequential(nn.SiLU(inplace=True), nn.Conv2d(inter_ch, 1, 1), nn.Sigmoid())
-
-        def forward(self, g, x):
-            return x * self.psi(self.Wg(g) + self.Wx(x))
-
-    class DecoderBlock(nn.Module):
-        def __init__(self, in_c, skip_c, out_c):
-            super().__init__()
-            self.att = AttentionGate(in_c, skip_c, max(out_c // 2, 16))
-            self.conv = nn.Sequential(
-                nn.Conv2d(in_c + skip_c, out_c, 3, padding=1, bias=False), nn.BatchNorm2d(out_c), nn.SiLU(inplace=True),
-                nn.Conv2d(out_c, out_c, 3, padding=1, bias=False), nn.BatchNorm2d(out_c), nn.SiLU(inplace=True),
-            )
-
-        def forward(self, x, skip):
-            x = F.interpolate(x, size=skip.shape[2:], mode="bilinear", align_corners=False)
-            return self.conv(torch.cat([x, self.att(x, skip)], dim=1))
-
-    class WildfireResNet34ASPPUNet(nn.Module):
-        def __init__(self):
-            super().__init__()
-            backbone = resnet34(weights=None)
-            conv1 = nn.Conv2d(in_ch, 64, kernel_size=7, stride=2, padding=3, bias=False)
-            self.stem = nn.Sequential(conv1, backbone.bn1, backbone.relu)
-            self.maxpool = backbone.maxpool
-            self.enc1, self.enc2 = backbone.layer1, backbone.layer2
-            self.enc3, self.enc4 = backbone.layer3, backbone.layer4
-            self.aspp = ASPP(512, 256)
-            self.dec3 = DecoderBlock(256, 256, 192)
-            self.dec2 = DecoderBlock(192, 128, 128)
-            self.dec1 = DecoderBlock(128, 64, 64)
-            self.dec0 = DecoderBlock(64, 64, 48)
-            self.head = nn.Sequential(
-                nn.Conv2d(48, 32, 3, padding=1, bias=False), nn.BatchNorm2d(32), nn.SiLU(inplace=True),
-                nn.Conv2d(32, 1, 1),
-            )
-
-        def forward(self, x):
-            h, w = x.shape[2:]
-            s0 = self.stem(x)
-            e1 = self.enc1(self.maxpool(s0))
-            e2 = self.enc2(e1)
-            e3 = self.enc3(e2)
-            e4 = self.enc4(e3)
-            d3 = self.dec3(self.aspp(e4), e3)
-            d2 = self.dec2(d3, e2)
-            d1 = self.dec1(d2, e1)
-            d0 = self.dec0(d1, s0)
-            return F.interpolate(self.head(d0), size=(h, w), mode="bilinear", align_corners=False)
-
-    return WildfireResNet34ASPPUNet()
-
+# ---------------------------------------------------------------- model
 
 class FireModel:
     def __init__(self, weights=WEIGHTS):
+        # torch is imported here because it is slow and only needed when the model really runs
         import torch
+        from services.fire_model import WildfireResNet34ASPPUNet
+
         if not Path(weights).exists():
-            raise FileNotFoundError(f"Fire model checkpoint not found at {weights}")
-        ckpt = torch.load(weights, map_location="cpu", weights_only=False)
-        self.in_ch = int(ckpt.get("in_ch", 15))
-        self.model = build_model(self.in_ch)
-        self.model.load_state_dict(ckpt["model_state_dict"])
+            raise FileNotFoundError("Fire model checkpoint not found at " + str(weights))
+
+        checkpoint = torch.load(weights, map_location="cpu", weights_only=False)
+        self.in_ch = int(checkpoint.get("in_ch", 15))
+        self.model = WildfireResNet34ASPPUNet(self.in_ch)
+        self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.eval()
-        self.ch_mean = np.asarray(ckpt["ch_mean"], dtype=np.float32)
-        self.ch_std = np.asarray(ckpt["ch_std"], dtype=np.float32)
-        self.threshold = float(ckpt.get("fire_cut_threshold", 0.60))
-        self.arch = ckpt.get("arch", "WildfireResNet34ASPPUNet")
-        self.n_params = sum(p.numel() for p in self.model.parameters())
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+        # the checkpoint also has the mean and std used for training
+        self.ch_mean = np.asarray(checkpoint["ch_mean"], dtype=np.float32)
+        self.ch_std = np.asarray(checkpoint["ch_std"], dtype=np.float32)
+        self.threshold = float(checkpoint.get("fire_cut_threshold", 0.60))
+        self.arch = checkpoint.get("arch", "WildfireResNet34ASPPUNet")
+
+        self.n_params = 0
+        for p in self.model.parameters():
+            self.n_params += p.numel()
+
+        if torch.cuda.is_available():
+            self.device = torch.device("cuda")
+        else:
+            self.device = torch.device("cpu")
         self.model.to(self.device)
 
-    def predict_tiled(self, x_norm, tile=512, stride=256, batch_size=4, progress=_noop):
-        """Sliding-window inference with 50% overlap blending (notebook: predict_tiled_raster)."""
+    def predict_tiled(self, x, tile=512, stride=256, batch_size=4, progress=no_progress):
+        # x has the shape (channels, height, width). The picture is cut in 512x512 tiles
+        # that overlap by half, and the probabilities of the overlaps are averaged.
         import torch
-        _, H, W = x_norm.shape
-        pad_h, pad_w = max(0, tile - H), max(0, tile - W)
-        x_pad = np.pad(x_norm, ((0, 0), (0, pad_h), (0, pad_w)), mode="reflect") if (pad_h or pad_w) else x_norm
-        _, Hp, Wp = x_pad.shape
-        prob_sum = np.zeros((Hp, Wp), dtype=np.float32)
-        weight_sum = np.zeros((Hp, Wp), dtype=np.float32)
-        ys = sorted(set(list(range(0, Hp - tile + 1, stride)) + [Hp - tile]))
-        xs = sorted(set(list(range(0, Wp - tile + 1, stride)) + [Wp - tile]))
-        coords = [(y0, x0) for y0 in ys for x0 in xs]
+
+        _, height, width = x.shape
+
+        # pad the picture if it is smaller than one tile
+        pad_h = max(0, tile - height)
+        pad_w = max(0, tile - width)
+        if pad_h > 0 or pad_w > 0:
+            x = np.pad(x, ((0, 0), (0, pad_h), (0, pad_w)), mode="reflect")
+        _, full_h, full_w = x.shape
+
+        prob_sum = np.zeros((full_h, full_w), dtype=np.float32)
+        count = np.zeros((full_h, full_w), dtype=np.float32)
+
+        # top-left corner of every tile (the last one is moved back so it touches the edge)
+        ys = list(range(0, full_h - tile + 1, stride))
+        if ys[-1] != full_h - tile:
+            ys.append(full_h - tile)
+        xs = list(range(0, full_w - tile + 1, stride))
+        if xs[-1] != full_w - tile:
+            xs.append(full_w - tile)
+
+        corners = []
+        for y in ys:
+            for x0 in xs:
+                corners.append((y, x0))
+
         with torch.inference_mode():
-            for i in range(0, len(coords), batch_size):
-                batch = coords[i:i + batch_size]
-                patches = np.stack([x_pad[:, y0:y0 + tile, x0:x0 + tile] for y0, x0 in batch])
-                probs = torch.sigmoid(self.model(torch.from_numpy(patches).to(self.device))).squeeze(1).cpu().numpy()
-                for (y0, x0), p in zip(batch, probs):
-                    prob_sum[y0:y0 + tile, x0:x0 + tile] += p
-                    weight_sum[y0:y0 + tile, x0:x0 + tile] += 1.0
-                progress("inference", min(1.0, (i + len(batch)) / len(coords)),
-                         f"{i + len(batch)}/{len(coords)} tiles of 512×512 px")
-        return (prob_sum / np.maximum(weight_sum, 1.0))[:H, :W]
+            for i in range(0, len(corners), batch_size):
+                batch = corners[i:i + batch_size]
+
+                patches = []
+                for y, x0 in batch:
+                    patches.append(x[:, y:y + tile, x0:x0 + tile])
+                patches = np.stack(patches)
+
+                tensor = torch.from_numpy(patches).to(self.device)
+                probs = torch.sigmoid(self.model(tensor)).squeeze(1).cpu().numpy()
+
+                for j in range(len(batch)):
+                    y, x0 = batch[j]
+                    prob_sum[y:y + tile, x0:x0 + tile] += probs[j]
+                    count[y:y + tile, x0:x0 + tile] += 1.0
+
+                done = i + len(batch)
+                progress("inference", done / len(corners),
+                         str(done) + "/" + str(len(corners)) + " tiles of 512×512 px")
+
+        result = prob_sum / np.maximum(count, 1.0)
+        return result[:height, :width]
 
 
-# --------------------------------------------------------------------------- data
-def target_grid(bbox_wgs84, crs):
+# ---------------------------------------------------------------- satellite data
+
+def make_grid(bbox, crs):
+    # the 30 m grid that covers the bounding box
     from rasterio.transform import from_origin
     from rasterio.warp import transform_bounds
-    minx, miny, maxx, maxy = transform_bounds("EPSG:4326", crs, *bbox_wgs84)
-    # Snap to the 30 m lattice so repeated runs share the same pixels.
-    minx, miny = np.floor(minx / TARGET_RES) * TARGET_RES, np.floor(miny / TARGET_RES) * TARGET_RES
-    maxx, maxy = np.ceil(maxx / TARGET_RES) * TARGET_RES, np.ceil(maxy / TARGET_RES) * TARGET_RES
-    width, height = int((maxx - minx) / TARGET_RES), int((maxy - miny) / TARGET_RES)
-    return from_origin(minx, maxy, TARGET_RES, TARGET_RES), height, width, (minx, miny, maxx, maxy)
+
+    min_x, min_y, max_x, max_y = transform_bounds("EPSG:4326", crs, *bbox)
+
+    # snap to multiples of 30 m so every run uses the same pixels
+    min_x = np.floor(min_x / PIXEL_SIZE) * PIXEL_SIZE
+    min_y = np.floor(min_y / PIXEL_SIZE) * PIXEL_SIZE
+    max_x = np.ceil(max_x / PIXEL_SIZE) * PIXEL_SIZE
+    max_y = np.ceil(max_y / PIXEL_SIZE) * PIXEL_SIZE
+
+    width = int((max_x - min_x) / PIXEL_SIZE)
+    height = int((max_y - min_y) / PIXEL_SIZE)
+    transform = from_origin(min_x, max_y, PIXEL_SIZE, PIXEL_SIZE)
+    return transform, height, width, (min_x, min_y, max_x, max_y)
 
 
-def fetch_stac(scene_ids):
+def get_stac_items(scene_ids):
     items = []
-    for sid in scene_ids:
-        with urllib.request.urlopen(STAC_ITEM.format(sid), timeout=30) as res:
-            items.append(json.load(res))
+    for scene_id in scene_ids:
+        with urllib.request.urlopen(STAC_ITEM.format(scene_id), timeout=30) as response:
+            items.append(json.load(response))
     return items
 
 
-def _read_band_tile(href, offset_negative, bounds, transform, height, width, crs):
-    """Read one band of one tile onto its overlap with the target grid (decimated -> COG overviews)."""
+def read_band(href, has_offset, bounds, transform, height, width, crs):
+    # reads one band of one tile, only the part that overlaps our grid
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.warp import transform_bounds
     from rasterio.windows import Window, from_bounds
 
-    minx, miny, maxx, maxy = bounds
+    min_x, min_y, max_x, max_y = bounds
+
     with rasterio.open(href) as src:
-        tb = transform_bounds(src.crs, crs, *src.bounds)
-        ix0, iy0, ix1, iy1 = max(minx, tb[0]), max(miny, tb[1]), min(maxx, tb[2]), min(maxy, tb[3])
-        if ix1 <= ix0 or iy1 <= iy0:
+        tile_bounds = transform_bounds(src.crs, crs, *src.bounds)
+        x0 = max(min_x, tile_bounds[0])
+        y0 = max(min_y, tile_bounds[1])
+        x1 = min(max_x, tile_bounds[2])
+        y1 = min(max_y, tile_bounds[3])
+        if x1 <= x0 or y1 <= y0:
+            return None  # the tile does not touch our area
+
+        window = from_bounds(x0, y0, x1, y1, transform=transform).round_offsets().round_lengths()
+        row0 = max(0, int(window.row_off))
+        col0 = max(0, int(window.col_off))
+        row1 = min(height, row0 + int(window.height))
+        col1 = min(width, col0 + int(window.width))
+        if row1 <= row0 or col1 <= col0:
             return None
-        dst_win = from_bounds(ix0, iy0, ix1, iy1, transform=transform).round_offsets().round_lengths()
-        r0, c0 = max(0, int(dst_win.row_off)), max(0, int(dst_win.col_off))
-        r1, c1 = min(height, r0 + int(dst_win.height)), min(width, c0 + int(dst_win.width))
-        if r1 <= r0 or c1 <= c0:
-            return None
-        sub_tf = rasterio.windows.transform(Window(c0, r0, c1 - c0, r1 - r0), transform)
-        x0, y1 = sub_tf * (0, 0)
-        x1, y0 = sub_tf * (c1 - c0, r1 - r0)
+
+        small = rasterio.windows.transform(Window(col0, row0, col1 - col0, row1 - row0), transform)
+        left, top = small * (0, 0)
+        right, bottom = small * (col1 - col0, row1 - row0)
+
         if str(src.crs) == crs:
-            src_win = from_bounds(x0, y0, x1, y1, transform=src.transform)
-            buf = src.read(1, window=src_win, out_shape=(r1 - r0, c1 - c0), boundless=True, fill_value=0,
-                           resampling=Resampling.average).astype(np.float32)
-        else:  # different UTM zone: warp (slower, not needed for the configured tiles)
+            # reading with a smaller out_shape makes GDAL use the overviews, which is much faster
+            src_window = from_bounds(left, bottom, right, top, transform=src.transform)
+            data = src.read(1, window=src_window, out_shape=(row1 - row0, col1 - col0),
+                            boundless=True, fill_value=0, resampling=Resampling.average)
+            data = data.astype(np.float32)
+        else:
+            # tile is in another UTM zone, so it has to be reprojected
             from rasterio.warp import reproject
-            buf = np.zeros((r1 - r0, c1 - c0), dtype=np.float32)
-            reproject(rasterio.band(src, 1), buf, src_transform=src.transform, src_crs=src.crs, src_nodata=0,
-                      dst_transform=sub_tf, dst_crs=crs, dst_nodata=0, resampling=Resampling.average)
-    valid = buf > 0
-    if offset_negative:  # processing baseline >= 04.00 stores reflectance*10000 + 1000
-        buf[valid] = np.maximum(buf[valid] - 1000.0, 0.0)
-    return r0, r1, c0, c1, buf, valid
+            data = np.zeros((row1 - row0, col1 - col0), dtype=np.float32)
+            reproject(rasterio.band(src, 1), data, src_transform=src.transform, src_crs=src.crs,
+                      src_nodata=0, dst_transform=small, dst_crs=crs, dst_nodata=0,
+                      resampling=Resampling.average)
+
+    valid = data > 0
+    if has_offset:
+        # newer Sentinel-2 files have +1000 added to the values
+        data[valid] = np.maximum(data[valid] - 1000.0, 0.0)
+    return row0, row1, col0, col1, data, valid
 
 
-def fetch_mosaic(region_cfg, bbox, progress=_noop, workers=12):
-    """12-band 30 m mosaic (uint16 reflectance*10000) + valid mask, cached on disk."""
-    crs = region_cfg["crs"]
-    transform, height, width, bounds = target_grid(bbox, crs)
-    key = hashlib.sha1(json.dumps([region_cfg["scenes"], [round(v, 4) for v in bbox], crs, TARGET_RES])
-                       .encode()).hexdigest()[:16]
-    cache = CACHE_DIR / f"s2_mosaic_{key}.npz"
-    if cache.exists():
+def get_mosaic(cfg, bbox, progress=no_progress):
+    # returns the 12 bands as one picture, plus a mask of the pixels that have data
+    crs = cfg["crs"]
+    transform, height, width, bounds = make_grid(bbox, crs)
+
+    # cache file name depends on tiles + area
+    key_text = json.dumps([cfg["scenes"], [round(v, 4) for v in bbox], crs, PIXEL_SIZE])
+    key = hashlib.sha1(key_text.encode()).hexdigest()[:16]
+    cache_file = CACHE_DIR / ("s2_mosaic_" + key + ".npz")
+
+    if cache_file.exists():
         progress("download", 1.0, "Sentinel-2 mosaic loaded from local cache")
-        with np.load(cache) as d:
-            return d["stack"].astype(np.float32), d["valid"], transform, height, width, json.loads(str(d["meta"]))
+        with np.load(cache_file) as data:
+            stack = data["stack"].astype(np.float32)
+            valid = data["valid"]
+            meta = json.loads(str(data["meta"]))
+        return stack, valid, transform, height, width, meta
 
     progress("download", 0.0, "Fetching Sentinel-2 STAC metadata (Earth Search)")
-    items = fetch_stac(region_cfg["scenes"])
+    items = get_stac_items(cfg["scenes"])
+
+    # one job for every band of every tile
     jobs = []
-    for b, asset_key in enumerate(S2_ASSET_KEYS):
+    for band in range(12):
         for item in items:
-            asset = item["assets"][asset_key]
-            offset = (asset.get("raster:bands") or [{}])[0].get("offset", 0.0) or 0.0
-            jobs.append((b, asset["href"], offset < 0))
+            asset = item["assets"][BAND_NAMES[band]]
+            raster_info = asset.get("raster:bands") or [{}]
+            offset = raster_info[0].get("offset", 0.0) or 0.0
+            jobs.append((band, asset["href"], offset < 0))
 
     band_sum = np.zeros((12, height, width), dtype=np.float32)
-    band_cnt = np.zeros((12, height, width), dtype=np.uint8)
-    done = 0
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futures = {ex.submit(_read_band_tile, href, neg, bounds, transform, height, width, crs): b
-                   for b, href, neg in jobs}
-        from concurrent.futures import as_completed
-        for fut in as_completed(futures):
-            b = futures[fut]
-            res = fut.result()
-            if res is not None:
-                r0, r1, c0, c1, buf, valid = res
-                band_sum[b, r0:r1, c0:c1][valid] += buf[valid]
-                band_cnt[b, r0:r1, c0:c1][valid] += 1
-            done += 1
-            progress("download", done / len(jobs), f"{done}/{len(jobs)} band reads ({len(items)} tiles × 12 bands)")
+    band_count = np.zeros((12, height, width), dtype=np.uint8)
 
-    stack = np.where(band_cnt > 0, band_sum / np.maximum(band_cnt, 1), 0.0).astype(np.float32)
-    valid = (band_cnt > 0).all(axis=0)
-    meta = {
-        "scenes": region_cfg["scenes"],
-        "datetime": items[1 if len(items) > 1 else 0]["properties"]["datetime"],
-        "cloud_cover": {it["id"]: it["properties"].get("eo:cloud_cover") for it in items},
-    }
+    done = 0
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = {}
+        for band, href, has_offset in jobs:
+            future = pool.submit(read_band, href, has_offset, bounds, transform, height, width, crs)
+            futures[future] = band
+
+        for future in as_completed(futures):
+            band = futures[future]
+            result = future.result()
+            if result is not None:
+                row0, row1, col0, col1, data, valid = result
+                band_sum[band, row0:row1, col0:col1][valid] += data[valid]
+                band_count[band, row0:row1, col0:col1][valid] += 1
+            done += 1
+            progress("download", done / len(jobs),
+                     str(done) + "/" + str(len(jobs)) + " band reads (" + str(len(items)) + " tiles × 12 bands)")
+
+    # where two tiles overlap we take the average
+    stack = np.zeros((12, height, width), dtype=np.float32)
+    has_data = band_count > 0
+    stack[has_data] = band_sum[has_data] / band_count[has_data]
+    valid = has_data.all(axis=0)
+
+    if len(items) > 1:
+        date_item = items[1]
+    else:
+        date_item = items[0]
+    clouds = {}
+    for item in items:
+        clouds[item["id"]] = item["properties"].get("eo:cloud_cover")
+    meta = {"scenes": cfg["scenes"], "datetime": date_item["properties"]["datetime"], "cloud_cover": clouds}
+
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(cache, stack=np.clip(stack, 0, 65535).astype(np.uint16), valid=valid, meta=json.dumps(meta))
+    small_stack = np.clip(stack, 0, 65535).astype(np.uint16)
+    np.savez_compressed(cache_file, stack=small_stack, valid=valid, meta=json.dumps(meta))
     return stack, valid, transform, height, width, meta
 
 
 def build_input(stack, ch_mean, ch_std):
-    """15 channels exactly as in training: 12 bands + aerosol + NBR + SWIR fire ratio."""
-    b8, b11, b12 = stack[7], stack[10], stack[11]
+    # the 15 channels used for training: 12 bands, aerosol, NBR and SWIR fire ratio
+    b8 = stack[7]
+    b11 = stack[10]
+    b12 = stack[11]
     nbr = (b8 - b12) / (b8 + b12 + 1e-5)
     swir = (b12 - b11) / (b12 + b11 + 1e-5)
-    aerosol = np.full(stack.shape[1:], ch_mean[12], dtype=np.float32)  # no S5P product: training mean
+
+    # we have no aerosol data, so use the training mean (it adds nothing to the result)
+    aerosol = np.full(stack.shape[1:], ch_mean[12], dtype=np.float32)
+
     x = np.concatenate([stack, aerosol[None], nbr[None], swir[None]], axis=0)
-    x -= ch_mean[:, None, None]
-    x /= ch_std[:, None, None]
+    x = x - ch_mean[:, None, None]
+    x = x / ch_std[:, None, None]
     return x.astype(np.float32), nbr, swir
 
 
 def severity_of(prob):
     sev = np.zeros(prob.shape, dtype=np.uint8)
-    for cut, cls, _ in reversed(SEVERITY):
-        sev[prob >= cut] = cls
+    sev[prob >= LOW_LIMIT] = 1
+    sev[prob >= MODERATE_LIMIT] = 2
+    sev[prob >= EXTREME_LIMIT] = 3
     return sev
 
 
-# --------------------------------------------------------------------------- export
-def vectorize(mask, transform, crs, min_area_km2, simplify_m, props=None):
+# ---------------------------------------------------------------- vectors
+
+def vectorize(mask, transform, crs, min_area_km2, simplify_m, props):
+    # turns a True/False picture into polygons
     import geopandas as gpd
     from rasterio.features import shapes
     from shapely.geometry import shape
+
     rows = []
-    for geom, _ in shapes(mask.astype(np.uint8), mask=mask, transform=transform):
-        poly = shape(geom)
-        area = poly.area / 1e6
-        if area >= min_area_km2:
-            rows.append({"geometry": poly.simplify(simplify_m, preserve_topology=True),
-                         "area_km2": round(area, 4), **(props or {})})
-    if not rows:
-        return gpd.GeoDataFrame(columns=["geometry", "area_km2", *(props or {})], geometry="geometry", crs=crs)
+    for geom, value in shapes(mask.astype(np.uint8), mask=mask, transform=transform):
+        polygon = shape(geom)
+        area_km2 = polygon.area / 1e6
+        if area_km2 >= min_area_km2:
+            row = {"geometry": polygon.simplify(simplify_m, preserve_topology=True),
+                   "area_km2": round(area_km2, 4)}
+            row.update(props)
+            rows.append(row)
+
+    if len(rows) == 0:
+        columns = ["geometry", "area_km2"] + list(props.keys())
+        return gpd.GeoDataFrame(columns=columns, geometry="geometry", crs=crs)
     return gpd.GeoDataFrame(rows, crs=crs)
 
 
-def severity_zones(prob, transform, crs, threshold):
-    """Nested severity polygons (each class includes the stronger ones) at 60 m for a light map layer."""
+def make_severity_zones(prob, transform, crs):
+    # polygons for the Low / Moderate / Extreme areas (each one contains the stronger ones)
     import geopandas as gpd
+    import pandas as pd
     from affine import Affine
-    h, w = (prob.shape[0] // 2) * 2, (prob.shape[1] // 2) * 2
-    p2 = prob[:h, :w].reshape(h // 2, 2, w // 2, 2).max(axis=(1, 3))
-    tf2 = transform * Affine.scale(2)
+
+    # use pixels of 60 m so the file stays small
+    h = (prob.shape[0] // 2) * 2
+    w = (prob.shape[1] // 2) * 2
+    small = prob[:h, :w].reshape(h // 2, 2, w // 2, 2).max(axis=(1, 3))
+    small_transform = transform * Affine.scale(2)
+
+    levels = [("Low", 1, LOW_LIMIT), ("Moderate", 2, MODERATE_LIMIT), ("Extreme", 3, EXTREME_LIMIT)]
     parts = []
-    for cut, cls, label in reversed(SEVERITY):
-        g = vectorize(p2 >= cut, tf2, crs, 0.05, 45.0, {"severity": label, "severity_class": cls, "min_prob": cut})
-        parts.append(g)
-    zones = gpd.GeoDataFrame(pd_concat(parts), crs=crs)
+    for name, number, limit in levels:
+        props = {"severity": name, "severity_class": number, "min_prob": limit}
+        part = vectorize(small >= limit, small_transform, crs, 0.05, 45.0, props)
+        if len(part) > 0:
+            parts.append(part)
+
+    if len(parts) == 0:
+        return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326")
+    zones = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), crs=crs)
     return zones.to_crs("EPSG:4326")
 
 
-def pd_concat(frames):
-    import pandas as pd
-    frames = [f for f in frames if len(f)]
-    return pd.concat(frames, ignore_index=True) if frames else frames
+# ---------------------------------------------------------------- scoring towers, cells and power lines
 
-
-class FireRaster:
-    """Point/corridor scoring on the exported probability grid (notebook: AegisFirePredictor)."""
-
+class FireMap:
     def __init__(self, prob, transform, crs, threshold):
         from pyproj import Transformer
-        self.prob, self.transform, self.crs, self.threshold = prob, transform, crs, threshold
+        self.prob = prob
+        self.transform = transform
+        self.crs = crs
+        self.threshold = threshold
         self.to_utm = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
         self.to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
-        self.inv = ~transform
+        self.inverse = ~transform
 
-    def sample(self, x, y, radius_px=1):
-        col, row = self.inv * (x, y)
-        row, col = int(row), int(col)
-        H, W = self.prob.shape
-        if not (0 <= row < H and 0 <= col < W):
+    def sample(self, x, y):
+        # highest fire probability in the 3x3 pixels around a point (None if outside the map)
+        col, row = self.inverse * (x, y)
+        row = int(row)
+        col = int(col)
+        height, width = self.prob.shape
+        if row < 0 or row >= height or col < 0 or col >= width:
             return None
-        win = self.prob[max(0, row - radius_px):row + radius_px + 1, max(0, col - radius_px):col + radius_px + 1]
-        return float(win.max())
+        around = self.prob[max(0, row - 1):row + 2, max(0, col - 1):col + 2]
+        return float(around.max())
 
     def score_point(self, lat, lon):
         x, y = self.to_utm.transform(lon, lat)
         p = self.sample(x, y)
         if p is None:
             return {"direct_fire_prob": None, "fire_severity_class": "Outside fire grid", "fire_cut": False}
-        return {"direct_fire_prob": round(p, 4), "fire_severity_class": SEVERITY_LABELS[int(severity_of(np.array(p)))],
-                "fire_cut": p >= self.threshold}
+        severity = int(severity_of(np.array(p)))
+        return {
+            "direct_fire_prob": round(p, 4),
+            "fire_severity_class": SEVERITY_NAMES[severity],
+            "fire_cut": p >= self.threshold,
+        }
 
-    def score_line(self, coords_lonlat, step_m=250.0):
+    def score_line(self, coords, step_m=250.0):
+        # highest probability along a line, checked every 250 m
         from shapely.geometry import LineString
-        line = LineString([self.to_utm.transform(lon, lat) for lon, lat in coords_lonlat])
-        n = max(2, int(np.ceil(line.length / step_m)) + 1)
+        points = []
+        for lon, lat in coords:
+            points.append(self.to_utm.transform(lon, lat))
+        line = LineString(points)
+
+        steps = int(np.ceil(line.length / step_m)) + 1
+        steps = max(2, steps)
         best = None
-        for d in np.linspace(0.0, line.length, n):
-            pt = line.interpolate(d)
-            p = self.sample(pt.x, pt.y)
+        for distance in np.linspace(0.0, line.length, steps):
+            point = line.interpolate(distance)
+            p = self.sample(point.x, point.y)
             if p is not None and (best is None or p > best):
                 best = p
         return best
 
 
 def noisy_or(*probs):
-    q = 1.0
+    # combines probabilities: 1 - (1-a)(1-b)...
+    none_happens = 1.0
     for p in probs:
-        q *= 1.0 - float(p or 0.0)
-    return 1.0 - q
+        if p is None:
+            p = 0.0
+        none_happens = none_happens * (1.0 - float(p))
+    return 1.0 - none_happens
 
 
-def score_assets(region, raster):
-    """Score masts, cells and power lines against the fire map and fuse with their flood risk."""
-    out = {"masts": {}, "cells": {}, "power_lines": {}}
-    rdir = REGIONS_DIR / region
-    for key, fname in (("masts", "physical_masts.geojson"), ("cells", "cell_points.geojson")):
-        path = rdir / fname
+def score_assets(region, fire_map):
+    result = {"masts": {}, "cells": {}, "power_lines": {}}
+    folder = REGIONS_DIR / region
+
+    # masts and cells are points
+    for key, file_name in [("masts", "physical_masts.geojson"), ("cells", "cell_points.geojson")]:
+        path = folder / file_name
         if not path.exists():
             continue
-        for f in json.loads(path.read_text(encoding="utf-8"))["features"]:
-            g, pr = f.get("geometry") or {}, f.get("properties") or {}
-            if g.get("type") != "Point":
+        with open(path, encoding="utf-8") as f:
+            features = json.load(f)["features"]
+        for feature in features:
+            geometry = feature.get("geometry") or {}
+            props = feature.get("properties") or {}
+            if geometry.get("type") != "Point":
                 continue
-            lon, lat = g["coordinates"][:2]
-            s = raster.score_point(lat, lon)
-            if s["direct_fire_prob"] is None:
+            lon, lat = geometry["coordinates"][:2]
+            score = fire_map.score_point(lat, lon)
+            if score["direct_fire_prob"] is None:
                 continue
-            flood = pr.get("direct_flood_prob") or 0.0
-            out[key][pr.get("site_id")] = {
-                **s, "direct_flood_prob": flood,
-                "p_direct_combined": round(noisy_or(flood, s["direct_fire_prob"]), 4),
-            }
-    grid = rdir / "power_grid_scored.geojson"
-    if grid.exists():
-        for f in json.loads(grid.read_text(encoding="utf-8"))["features"]:
-            g, pr = f.get("geometry") or {}, f.get("properties") or {}
-            kind = g.get("type")
+            flood = props.get("direct_flood_prob") or 0.0
+            score["direct_flood_prob"] = flood
+            score["p_direct_combined"] = round(noisy_or(flood, score["direct_fire_prob"]), 4)
+            result[key][props.get("site_id")] = score
+
+    # power lines and substations
+    path = folder / "power_grid_scored.geojson"
+    if path.exists():
+        from shapely.geometry import shape
+        with open(path, encoding="utf-8") as f:
+            features = json.load(f)["features"]
+        for feature in features:
+            geometry = feature.get("geometry") or {}
+            props = feature.get("properties") or {}
+            kind = geometry.get("type")
             best = None
-            if kind in ("Point", "Polygon", "MultiPolygon"):  # substations: score the site itself
-                from shapely.geometry import shape
-                c = shape(g).centroid
-                best = raster.score_point(c.y, c.x)["direct_fire_prob"]
+
+            if kind in ("Point", "Polygon", "MultiPolygon"):
+                # substation: score the middle of it
+                center = shape(geometry).centroid
+                best = fire_map.score_point(center.y, center.x)["direct_fire_prob"]
             else:
-                lines = [g["coordinates"]] if kind == "LineString" else (
-                    g["coordinates"] if kind == "MultiLineString" else [])
+                if kind == "LineString":
+                    lines = [geometry["coordinates"]]
+                elif kind == "MultiLineString":
+                    lines = geometry["coordinates"]
+                else:
+                    lines = []
                 for coords in lines:
-                    p = raster.score_line(coords)
+                    p = fire_map.score_line(coords)
                     if p is not None and (best is None or p > best):
                         best = p
+
             if best is None:
                 continue
-            lid = str(pr.get("osm_id") or pr.get("line_id") or pr.get("id") or len(out["power_lines"]))
-            out["power_lines"][lid] = {
-                "power_fire_prob": round(best, 4), "fire_cut": best >= raster.threshold,
-                "power_flood_prob": pr.get("power_flood_prob"),
-                "p_power_combined": round(noisy_or(pr.get("power_flood_prob"), best), 4),
+            line_id = str(props.get("osm_id") or props.get("line_id") or props.get("id") or len(result["power_lines"]))
+            flood = props.get("power_flood_prob")
+            result["power_lines"][line_id] = {
+                "power_fire_prob": round(best, 4),
+                "fire_cut": best >= fire_map.threshold,
+                "power_flood_prob": flood,
+                "p_power_combined": round(noisy_or(flood, best), 4),
             }
-    return out
-
-
-def rescore_exposure(region, out_dir=REGIONS_DIR):
-    """Re-score assets against the stored fire_prob.tif (no imagery download or inference)."""
-    import rasterio
-    rdir = out_dir / region
-    with rasterio.open(rdir / "fire_prob.tif") as ds:
-        prob, transform, crs = ds.read(1), ds.transform, str(ds.crs)
-        thr = float(ds.tags().get("threshold", 0.6))
-    exposure = score_assets(region, FireRaster(prob, transform, crs, thr))
-    (rdir / "fire_exposure.json").write_text(json.dumps(exposure, indent=1), encoding="utf-8")
-    summary_path = rdir / "fire.json"
-    if summary_path.exists():
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        summary["exposure"] = exposure_counts(exposure)
-        from services import roads
-        summary["fire_cut_roads"] = roads.write_fire_cut_roads(region) if out_dir == REGIONS_DIR else None
-        summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    return exposure
+    return result
 
 
 def exposure_counts(exposure):
-    def count(group):
-        return sum(1 for v in exposure[group].values() if v.get("fire_cut"))
-    return {
-        "masts_scored": len(exposure["masts"]), "masts_fire_cut": count("masts"),
-        "cells_scored": len(exposure["cells"]), "cells_fire_cut": count("cells"),
-        "power_lines_scored": len(exposure["power_lines"]), "power_lines_fire_cut": count("power_lines"),
-    }
+    counts = {}
+    for key, name in [("masts", "masts"), ("cells", "cells"), ("power_lines", "power_lines")]:
+        in_fire = 0
+        for item in exposure[key].values():
+            if item.get("fire_cut"):
+                in_fire = in_fire + 1
+        counts[name + "_scored"] = len(exposure[key])
+        counts[name + "_fire_cut"] = in_fire
+    return counts
 
 
 def write_prob_tif(path, prob, transform, crs, tags):
     import rasterio
-    profile = {"driver": "GTiff", "height": prob.shape[0], "width": prob.shape[1], "count": 1, "dtype": "float32",
-               "crs": crs, "transform": transform, "compress": "deflate", "tiled": True, "nodata": -1.0}
+    profile = {"driver": "GTiff", "height": prob.shape[0], "width": prob.shape[1], "count": 1,
+               "dtype": "float32", "crs": crs, "transform": transform, "compress": "deflate",
+               "tiled": True, "nodata": -1.0}
     with rasterio.open(path, "w", **profile) as dst:
         dst.write(prob.astype(np.float32), 1)
-        dst.update_tags(**{k: str(v) for k, v in tags.items()})
+        string_tags = {}
+        for k, v in tags.items():
+            string_tags[k] = str(v)
+        dst.update_tags(**string_tags)
 
 
-# --------------------------------------------------------------------------- run
-def run_region(region, aoi=None, model=None, progress=_noop, out_dir=REGIONS_DIR):
-    cfg = REGIONS[region]
-    aoi = aoi or cfg["default_aoi"]
-    if aoi not in cfg["aois"]:
-        raise ValueError(f"Unknown AOI {aoi}")
-    aoi_name, bbox = cfg["aois"][aoi]
-    crs = cfg["crs"]
-    t_start = time.time()
+def rescore_exposure(region, out_dir=REGIONS_DIR):
+    # scores the assets again using the saved fire_prob.tif (no download, no model)
+    import rasterio
+    from services import roads
 
-    progress("model", None, "Loading the wildfire U-Net checkpoint")
-    model = model or FireModel()
+    folder = out_dir / region
+    with rasterio.open(folder / "fire_prob.tif") as ds:
+        prob = ds.read(1)
+        transform = ds.transform
+        crs = str(ds.crs)
+        threshold = float(ds.tags().get("threshold", 0.6))
 
-    t0 = time.time()
-    stack, valid, transform, height, width, s2meta = fetch_mosaic(cfg, bbox, progress)
-    t_download = time.time() - t0
+    exposure = score_assets(region, FireMap(prob, transform, crs, threshold))
+    (folder / "fire_exposure.json").write_text(json.dumps(exposure, indent=1), encoding="utf-8")
 
-    progress("inference", 0.0, f"Building 15-channel input for a {height}×{width} px grid")
-    x_norm, nbr, swir = build_input(stack, model.ch_mean, model.ch_std)
-    t0 = time.time()
-    prob = model.predict_tiled(x_norm, progress=progress).astype(np.float32)
-    del x_norm
-    prob[~valid] = 0.0
-    t_infer = time.time() - t0
+    summary_file = folder / "fire.json"
+    if summary_file.exists():
+        summary = json.loads(summary_file.read_text(encoding="utf-8"))
+        summary["exposure"] = exposure_counts(exposure)
+        if out_dir == REGIONS_DIR:
+            summary["fire_cut_roads"] = roads.write_fire_cut_roads(region)
+        summary_file.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    return exposure
 
-    progress("export", None, "Vectorising fire perimeters and severity zones")
-    thr = model.threshold
-    sev = severity_of(prob)
-    rdir = out_dir / region
-    rdir.mkdir(parents=True, exist_ok=True)
-    tags = {"event_code": cfg["event_code"], "aoi": aoi, "threshold": thr, "source_scenes": ",".join(cfg["scenes"]),
-            "forecast_valid_utc": s2meta["datetime"]}
-    write_prob_tif(rdir / "fire_prob.tif", prob, transform, crs, tags)
 
-    perim = vectorize(prob >= thr, transform, crs, 0.02, 30.0, {"threshold": thr})
-    perim_wgs = perim.to_crs("EPSG:4326") if len(perim) else perim
-    zones = severity_zones(prob, transform, crs, thr)
+# ---------------------------------------------------------------- the whole run
 
-    px_km2 = TARGET_RES ** 2 / 1e6
-    valid_px = int(valid.sum())
-    sev_area = {label: round(float(((sev == cls) & valid).sum()) * px_km2, 2) for _, cls, label in SEVERITY}
-    aoi_summary = []
+def run_region(region, aoi=None, model=None, progress=no_progress, out_dir=REGIONS_DIR):
     from rasterio.warp import transform_bounds
     from rasterio.windows import from_bounds
-    for code, (name, bb) in cfg["aois"].items():
+
+    cfg = REGIONS[region]
+    if aoi is None:
+        aoi = cfg["default_aoi"]
+    if aoi not in cfg["aois"]:
+        raise ValueError("Unknown AOI " + aoi)
+    aoi_name, bbox = cfg["aois"][aoi]
+    crs = cfg["crs"]
+    start = time.time()
+
+    progress("model", None, "Loading the wildfire U-Net checkpoint")
+    if model is None:
+        model = FireModel()
+
+    # 1. satellite picture
+    t0 = time.time()
+    stack, valid, transform, height, width, s2_meta = get_mosaic(cfg, bbox, progress)
+    download_time = time.time() - t0
+
+    # 2. run the network
+    progress("inference", 0.0, "Building 15-channel input for a " + str(height) + "×" + str(width) + " px grid")
+    x, nbr, swir = build_input(stack, model.ch_mean, model.ch_std)
+    t0 = time.time()
+    prob = model.predict_tiled(x, progress=progress).astype(np.float32)
+    del x
+    prob[~valid] = 0.0  # no data = no fire
+    inference_time = time.time() - t0
+
+    # 3. save the results
+    progress("export", None, "Vectorising fire perimeters and severity zones")
+    threshold = model.threshold
+    severity = severity_of(prob)
+    folder = out_dir / region
+    folder.mkdir(parents=True, exist_ok=True)
+
+    tags = {"event_code": cfg["event_code"], "aoi": aoi, "threshold": threshold,
+            "source_scenes": ",".join(cfg["scenes"]), "forecast_valid_utc": s2_meta["datetime"]}
+    write_prob_tif(folder / "fire_prob.tif", prob, transform, crs, tags)
+
+    perimeter = vectorize(prob >= threshold, transform, crs, 0.02, 30.0, {"threshold": threshold})
+    if len(perimeter) > 0:
+        perimeter = perimeter.to_crs("EPSG:4326")
+    zones = make_severity_zones(prob, transform, crs)
+
+    pixel_km2 = PIXEL_SIZE ** 2 / 1e6
+    valid_pixels = int(valid.sum())
+    fire_pixels = int(((prob >= threshold) & valid).sum())
+
+    severity_area = {}
+    for name, number in [("Extreme", 3), ("Moderate", 2), ("Low", 1)]:
+        severity_area[name] = round(float(((severity == number) & valid).sum()) * pixel_km2, 2)
+
+    # numbers for every smaller area
+    aoi_summary = []
+    for code, (name, box) in cfg["aois"].items():
         if code == "EMSR692_ALL":
             continue
-        try:
-            w = from_bounds(*transform_bounds("EPSG:4326", crs, *bb), transform=transform)
-        except Exception:
+        window = from_bounds(*transform_bounds("EPSG:4326", crs, *box), transform=transform)
+        row0 = max(0, int(window.row_off))
+        col0 = max(0, int(window.col_off))
+        row1 = min(height, int(window.row_off + window.height))
+        col1 = min(width, int(window.col_off + window.width))
+        if row1 <= row0 or col1 <= col0:
             continue
-        r0, c0 = max(0, int(w.row_off)), max(0, int(w.col_off))
-        r1, c1 = min(height, int(w.row_off + w.height)), min(width, int(w.col_off + w.width))
-        if r1 <= r0 or c1 <= c0:
-            continue
-        sub = prob[r0:r1, c0:c1]
-        aoi_summary.append({"aoi": code, "aoi_name": name, "max_fire_prob": round(float(sub.max()), 4),
-                            "fire_area_km2": round(float((sub >= thr).sum()) * px_km2, 2),
-                            "fire_share": round(float((sub >= thr).mean()), 4)})
+        part = prob[row0:row1, col0:col1]
+        aoi_summary.append({
+            "aoi": code,
+            "aoi_name": name,
+            "max_fire_prob": round(float(part.max()), 4),
+            "fire_area_km2": round(float((part >= threshold).sum()) * pixel_km2, 2),
+            "fire_share": round(float((part >= threshold).mean()), 4),
+        })
 
-    raster = FireRaster(prob, transform, crs, thr)
-    exposure = score_assets(region, raster)
-    py, px = np.unravel_index(int(np.argmax(prob)), prob.shape)
-    peak_lon, peak_lat = raster.to_wgs.transform(*(transform * (px + 0.5, py + 0.5)))
+    # towers, cells and power lines
+    fire_map = FireMap(prob, transform, crs, threshold)
+    exposure = score_assets(region, fire_map)
+
+    peak_row, peak_col = np.unravel_index(int(np.argmax(prob)), prob.shape)
+    peak_lon, peak_lat = fire_map.to_wgs.transform(*(transform * (peak_col + 0.5, peak_row + 0.5)))
 
     summary = {
         "region": region,
@@ -591,58 +669,76 @@ def run_region(region, aoi=None, model=None, progress=_noop, out_dir=REGIONS_DIR
         "aoi_name": aoi_name,
         "bbox_wgs84": list(bbox),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "imagery_datetime": s2meta["datetime"],
-        "source_scenes": s2meta["scenes"],
-        "scene_cloud_cover": s2meta.get("cloud_cover"),
+        "imagery_datetime": s2_meta["datetime"],
+        "source_scenes": s2_meta["scenes"],
+        "scene_cloud_cover": s2_meta.get("cloud_cover"),
         "imagery_source": "Sentinel-2 L2A COGs, Earth Search (AWS Open Data)",
-        "model": f"{model.arch} ({model.n_params / 1e6:.1f}M params), Sen2Fire-trained, zero-shot",
+        "model": arch_text(model),
         "inputs": "12 Sentinel-2 bands + aerosol (held at training mean: no Sentinel-5P product fetched) + NBR + SWIR fire ratio",
         "device": str(model.device),
         "crs": crs,
-        "resolution_m": TARGET_RES,
+        "resolution_m": PIXEL_SIZE,
         "grid_shape": [height, width],
-        "valid_coverage": round(valid_px / valid.size, 4),
-        "fire_cut_threshold": thr,
-        "severity_thresholds": {label: cut for cut, _, label in SEVERITY},
-        "fire_area_km2": round(float(((prob >= thr) & valid).sum()) * px_km2, 2),
-        "fire_share": round(float(((prob >= thr) & valid).sum()) / max(valid_px, 1), 4),
-        "severity_area_km2": sev_area,
-        "perimeter_polygons": int(len(perim_wgs)),
+        "valid_coverage": round(valid_pixels / valid.size, 4),
+        "fire_cut_threshold": threshold,
+        "severity_thresholds": {"Extreme": EXTREME_LIMIT, "Moderate": MODERATE_LIMIT, "Low": LOW_LIMIT},
+        "fire_area_km2": round(fire_pixels * pixel_km2, 2),
+        "fire_share": round(fire_pixels / max(valid_pixels, 1), 4),
+        "severity_area_km2": severity_area,
+        "perimeter_polygons": len(perimeter),
         "max_fire_prob": round(float(prob.max()), 4),
         "peak": {"lat": round(peak_lat, 5), "lon": round(peak_lon, 5), "prob": round(float(prob.max()), 4)},
         "aois": aoi_summary,
         "exposure": exposure_counts(exposure),
-        "timing_s": {"download": round(t_download, 1), "inference": round(t_infer, 1),
-                     "total": round(time.time() - t_start, 1)},
     }
 
-    zones.to_file(rdir / "fire_zones.geojson", driver="GeoJSON")
-    if len(perim_wgs):
-        perim_wgs.to_file(rdir / "fire_perimeter.geojson", driver="GeoJSON")
+    zones.to_file(folder / "fire_zones.geojson", driver="GeoJSON")
+    if len(perimeter) > 0:
+        perimeter.to_file(folder / "fire_perimeter.geojson", driver="GeoJSON")
     else:
-        (rdir / "fire_perimeter.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": []}))
-    (rdir / "fire_exposure.json").write_text(json.dumps(exposure, indent=1), encoding="utf-8")
+        empty = {"type": "FeatureCollection", "features": []}
+        (folder / "fire_perimeter.geojson").write_text(json.dumps(empty))
+    (folder / "fire_exposure.json").write_text(json.dumps(exposure, indent=1), encoding="utf-8")
+
     progress("export", None, "Cutting the road network against the fire perimeter")
-    from services import roads
-    summary["fire_cut_roads"] = roads.write_fire_cut_roads(region) if out_dir == REGIONS_DIR else None
-    (rdir / "fire.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    progress("done", 1.0, f"Finished in {summary['timing_s']['total']} s")
+    if out_dir == REGIONS_DIR:
+        from services import roads
+        summary["fire_cut_roads"] = roads.write_fire_cut_roads(region)
+    else:
+        summary["fire_cut_roads"] = None
+
+    summary["timing_s"] = {
+        "download": round(download_time, 1),
+        "inference": round(inference_time, 1),
+        "total": round(time.time() - start, 1),
+    }
+    (folder / "fire.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    progress("done", 1.0, "Finished in " + str(summary["timing_s"]["total"]) + " s")
     return summary
 
 
+def arch_text(model):
+    millions = round(model.n_params / 1e6, 1)
+    return model.arch + " (" + str(millions) + "M params), Sen2Fire-trained, zero-shot"
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--region", default="grecia", choices=sorted(REGIONS))
-    ap.add_argument("--aoi", help="AOI code (default: the region's full extent)")
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--region", default="grecia")
+    parser.add_argument("--aoi", help="area code, default is the whole region")
+    args = parser.parse_args()
 
-    def progress(stage, fraction=None, detail=None):
-        pct = "" if fraction is None else f" {fraction:5.1%}"
-        print(f"[{stage}]{pct} {detail or ''}", flush=True)
+    def show(stage, fraction=None, detail=None):
+        if fraction is None:
+            percent = ""
+        else:
+            percent = " " + str(round(fraction * 100)) + "%"
+        print("[" + stage + "]" + percent, detail or "", flush=True)
 
-    s = run_region(args.region, args.aoi, progress=progress)
-    print(json.dumps({k: s[k] for k in ("aoi", "fire_area_km2", "fire_share", "severity_area_km2",
-                                        "perimeter_polygons", "exposure", "timing_s")}, indent=2))
+    summary = run_region(args.region, args.aoi, progress=show)
+    for key in ["aoi", "fire_area_km2", "fire_share", "severity_area_km2", "perimeter_polygons", "exposure", "timing_s"]:
+        print(key, summary[key])
 
 
 if __name__ == "__main__":

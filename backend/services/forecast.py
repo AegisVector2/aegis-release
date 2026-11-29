@@ -1,38 +1,26 @@
-"""
-Aegis Vector - next-day flood forecast.
+# Next-day flood forecast with the v4 flood model.
+#
+# Steps for every flood area (AOI):
+#   1. take the 8 terrain values of its sample points (data/model/samples/<region>.parquet)
+#   2. download the weather for the target day from Open-Meteo:
+#        - rain of the last 7 days
+#        - rain minus evaporation of the last 7 days (water balance)
+#        - soil moisture of the last 3 days (two depths)
+#        - river discharge (GloFAS): biggest value in the next 7 days compared to the normal level
+#      for a day in the future we use the forecast, for a day in the past we use ERA5 (so we can replay old floods)
+#   3. put the values on the same scale as the training data (terrain: rank -> normal distribution,
+#      weather: -1 = dry day, +1 = flood day)
+#   4. run the models (3 LightGBM + 3 XGBoost + a linear model), calibrate
+#   5. group the points in hexagons and save them as GeoJSON + a small summary
+#
+# The weather note: in the training data the 5 weather values were always all -1 or all +1,
+# so the model never saw them disagree. By default we use the average of the 5 for all of them
+# ("regime" mode). --per-feature-weather turns that off.
+#
+# Run it:
+#   python -m services.forecast
+#   python -m services.forecast --date 2024-09-14 --region galati
 
-Runs the trained v4 flood ensemble (3x LightGBM + 3x XGBoost + Adam-GD linear,
-meta-stacked and Platt/isotonic calibrated) on a weather forecast for a target
-date (default: tomorrow), and writes the result where the backend serves it.
-
-Pipeline, per flood AOI:
-  1. Static terrain: the 8 terrain features already computed at the AOI's
-     sample points (datas/data/<region>/processed/flood_susceptibility_samples.parquet).
-  2. Weather for the target date T from Open-Meteo, computed exactly like the
-     training features (verified against the raw ERA5/GloFAS files):
-       era5_precip_7d_mm         sum of daily precipitation, T-6..T
-       era5_water_balance_7d_mm  precip_7d - sum of daily ET0, T-6..T
-       era5_soil_moisture_*      mean of hourly soil moisture, T-2..T
-       glofas_anomaly_ratio      max discharge T..T+6 / median of the ~2-month window
-     Future dates use the ECMWF IFS forecast; past dates use the ERA5 archive,
-     so a historical event can be replayed to check the pipeline.
-  3. Domain matching (same as training): terrain is Rank-Gauss'd against the
-     AOI's own samples; weather is placed on the AOI's dry-baseline (-1) to
-     flood-event (+1) scale learned from the training rows.
-     Weather regime (default): in training every AOI has exactly one dry day and
-     one flood day, so the 5 weather features were always all -1 or all +1
-     together. The model never saw them disagree, and one out-of-range input
-     (e.g. naturally wet November soil) can flip it on its own. So each matched
-     weather value is clipped to [-1, +1] and their mean is fed to all of them,
-     staying on the only direction the model was trained on.
-     --per-feature-weather disables this.
-  4. Ensemble prediction -> hex grid -> GeoJSON + summary JSON.
-
-Backend copy: used by POST /api/regions/{region}/forecast/run, and also runnable:
-  .venv/bin/python -m services.forecast                     # tomorrow, all regions
-  .venv/bin/python -m services.forecast --date 2024-09-14 --region galati
-Model weights and terrain samples live in data/model/ (copied from aegis-model).
-"""
 import argparse
 import json
 import math
@@ -48,25 +36,20 @@ import numpy as np
 import pandas as pd
 from scipy.special import expit, logit
 from scipy.stats import norm
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Polygon
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 WEIGHTS = DATA_DIR / "model"
 SAMPLES = DATA_DIR / "model" / "samples"
 DEFAULT_OUT = DATA_DIR / "regions"
 
-TERRAIN_COLS = [
-    "elevation_m", "slope_deg", "tpi_500m", "tpi_2km",
-    "local_relief_1km", "dist_to_waterway_m", "dist_to_river_m", "hand_approx_m",
-]
-WEATHER_COLS = [
-    "era5_soil_moisture_0_7cm", "era5_soil_moisture_7_28cm",
-    "era5_precip_7d_mm", "era5_water_balance_7d_mm", "glofas_anomaly_ratio",
-]
-LOG_COLS = {"era5_precip_7d_mm", "era5_water_balance_7d_mm", "glofas_anomaly_ratio"}
+TERRAIN_COLS = ["elevation_m", "slope_deg", "tpi_500m", "tpi_2km",
+                "local_relief_1km", "dist_to_waterway_m", "dist_to_river_m", "hand_approx_m"]
+WEATHER_COLS = ["era5_soil_moisture_0_7cm", "era5_soil_moisture_7_28cm",
+                "era5_precip_7d_mm", "era5_water_balance_7d_mm", "glofas_anomaly_ratio"]
+LOG_COLS = ["era5_precip_7d_mm", "era5_water_balance_7d_mm", "glofas_anomaly_ratio"]
 
-# Galați's training weather came from fixed points (raw/*_open_meteo/pechea_galati_2024.json);
-# other AOIs use the centroid of their sample points.
+# For Galati the training weather came from fixed points, the other areas use the middle of their sample points.
 REGIONS = {
     "galati": {
         "samples": SAMPLES / "galati.parquet",
@@ -74,81 +57,103 @@ REGIONS = {
     },
     "grecia": {
         "samples": SAMPLES / "grecia.parquet",
-        "aois": {f"EMSR692_AOI0{i}": {} for i in (2, 3, 4, 5)},
+        "aois": {
+            "EMSR692_AOI02": {},
+            "EMSR692_AOI03": {},
+            "EMSR692_AOI04": {},
+            "EMSR692_AOI05": {},
+        },
     },
 }
 
 HEX_RADIUS_M = 400.0
-# Absolute tiers on the calibrated probability (a calm day should show no zones).
+
+# tiers on the calibrated probability (a calm day should show no zones)
 TIERS = [(0.75, "Critical"), (0.50, "High"), (0.25, "Medium"), (0.0, "Low")]
 
 
-# --------------------------------------------------------------------------- weather
+# ---------------------------------------------------------------- weather
+
 def get_json(url, params):
-    full = f"{url}?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(full, timeout=60) as res:
-        return json.load(res)
+    full_url = url + "?" + urllib.parse.urlencode(params)
+    with urllib.request.urlopen(full_url, timeout=60) as response:
+        return json.load(response)
 
 
-def fetch_weather(lat, lon, target: date, today: date):
+def fetch_weather(lat, lon, target, today):
     start = target - timedelta(days=8)
     params = {
-        "latitude": lat, "longitude": lon, "timezone": "GMT",
-        "start_date": start.isoformat(), "end_date": target.isoformat(),
+        "latitude": lat,
+        "longitude": lon,
+        "timezone": "GMT",
+        "start_date": start.isoformat(),
+        "end_date": target.isoformat(),
         "daily": "precipitation_sum,et0_fao_evapotranspiration",
         "hourly": "soil_moisture_0_to_7cm,soil_moisture_7_to_28cm",
     }
+
     if target < today - timedelta(days=6):
         source = "ERA5 reanalysis (Open-Meteo archive)"
-        js = get_json("https://archive-api.open-meteo.com/v1/archive", params)
+        data = get_json("https://archive-api.open-meteo.com/v1/archive", params)
     else:
         source = "ECMWF IFS 0.25° forecast (Open-Meteo)"
-        js = get_json("https://api.open-meteo.com/v1/forecast", {**params, "models": "ecmwf_ifs025"})
+        params["models"] = "ecmwf_ifs025"
+        data = get_json("https://api.open-meteo.com/v1/forecast", params)
 
-    daily = pd.DataFrame(js["daily"]).set_index("time")
-    hourly = pd.DataFrame(js["hourly"])
+    daily = pd.DataFrame(data["daily"]).set_index("time")
+
+    # soil moisture is hourly, so first make one average per day
+    hourly = pd.DataFrame(data["hourly"])
     hourly["date"] = hourly["time"].str[:10]
     soil = hourly.groupby("date")[["soil_moisture_0_to_7cm", "soil_moisture_7_to_28cm"]].mean()
 
-    t = target.isoformat()
-    week = daily.loc[(target - timedelta(days=6)).isoformat():t]
-    soil3 = soil.loc[(target - timedelta(days=2)).isoformat():t]
-    if len(week) < 7 or week.isna().any().any() or soil3.isna().any().any():
-        raise RuntimeError(f"Incomplete weather data for {t} at {lat},{lon}")
+    target_text = target.isoformat()
+    last_7_days = daily.loc[(target - timedelta(days=6)).isoformat():target_text]
+    last_3_days = soil.loc[(target - timedelta(days=2)).isoformat():target_text]
 
-    precip = float(week["precipitation_sum"].sum())
-    et0 = float(week["et0_fao_evapotranspiration"].sum())
+    if len(last_7_days) < 7 or last_7_days.isna().any().any() or last_3_days.isna().any().any():
+        raise RuntimeError("Incomplete weather data for " + target_text + " at " + str(lat) + "," + str(lon))
+
+    rain = float(last_7_days["precipitation_sum"].sum())
+    evaporation = float(last_7_days["et0_fao_evapotranspiration"].sum())
+
     return source, {
-        "era5_precip_7d_mm": precip,
-        "era5_et0_7d_mm": et0,
-        "era5_water_balance_7d_mm": precip - et0,
-        "era5_soil_moisture_0_7cm": float(soil3["soil_moisture_0_to_7cm"].mean()),
-        "era5_soil_moisture_7_28cm": float(soil3["soil_moisture_7_to_28cm"].mean()),
-        "precip_target_day_mm": float(daily.loc[t, "precipitation_sum"]),
+        "era5_precip_7d_mm": rain,
+        "era5_et0_7d_mm": evaporation,
+        "era5_water_balance_7d_mm": rain - evaporation,
+        "era5_soil_moisture_0_7cm": float(last_3_days["soil_moisture_0_to_7cm"].mean()),
+        "era5_soil_moisture_7_28cm": float(last_3_days["soil_moisture_7_to_28cm"].mean()),
+        "precip_target_day_mm": float(daily.loc[target_text, "precipitation_sum"]),
     }
 
 
-def fetch_river(lat, lon, target: date):
-    js = get_json("https://flood-api.open-meteo.com/v1/flood", {
-        "latitude": lat, "longitude": lon, "daily": "river_discharge",
+def fetch_river(lat, lon, target):
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "daily": "river_discharge",
         "start_date": (target - timedelta(days=54)).isoformat(),
         "end_date": (target + timedelta(days=6)).isoformat(),
-    })
-    q = pd.Series(js["daily"]["river_discharge"], index=js["daily"]["time"], dtype=float).dropna()
-    ahead = q.loc[target.isoformat():(target + timedelta(days=6)).isoformat()]
-    if ahead.empty:
-        raise RuntimeError(f"No GloFAS discharge for {target} at {lat},{lon}")
-    baseline = max(float(q.median()), 1e-3)
-    peak = float(ahead.max())
+    }
+    data = get_json("https://flood-api.open-meteo.com/v1/flood", params)
+
+    discharge = pd.Series(data["daily"]["river_discharge"], index=data["daily"]["time"], dtype=float).dropna()
+    next_week = discharge.loc[target.isoformat():(target + timedelta(days=6)).isoformat()]
+    if next_week.empty:
+        raise RuntimeError("No GloFAS discharge for " + str(target) + " at " + str(lat) + "," + str(lon))
+
+    normal = max(float(discharge.median()), 1e-3)
+    peak = float(next_week.max())
     return {
         "glofas_7d_max_m3s": peak,
-        "glofas_baseline_median_m3s": baseline,
-        "glofas_anomaly_ratio": peak / baseline,
-        "glofas_point": [js["latitude"], js["longitude"]],
+        "glofas_baseline_median_m3s": normal,
+        "glofas_anomaly_ratio": peak / normal,
+        "glofas_point": [data["latitude"], data["longitude"]],
     }
 
 
-# --------------------------------------------------------------------------- model
+# ---------------------------------------------------------------- model
+
 class FloodEnsemble:
     def __init__(self):
         self.lgb = joblib.load(WEIGHTS / "flood_v4_lgb_ensemble.joblib")
@@ -158,142 +163,242 @@ class FloodEnsemble:
 
     def predict(self, X):
         X = np.asarray(X, dtype=np.float64)
-        p_lgb = np.mean([m.predict_proba(X)[:, 1] for m in self.lgb["models"]], axis=0)
-        p_xgb = np.mean([m.predict_proba(X)[:, 1] for m in self.xgb["models"]], axis=0)
+
+        # average of the 3 LightGBM models and of the 3 XGBoost models
+        lgb_probs = []
+        for m in self.lgb["models"]:
+            lgb_probs.append(m.predict_proba(X)[:, 1])
+        p_lgb = np.mean(lgb_probs, axis=0)
+
+        xgb_probs = []
+        for m in self.xgb["models"]:
+            xgb_probs.append(m.predict_proba(X)[:, 1])
+        p_xgb = np.mean(xgb_probs, axis=0)
+
+        # linear model
         cal = self.cal
-        w = np.array([cal["adam_gd_feature_weights"][f] for f in self.features])
-        p_gd = expit(X @ w + cal["adam_gd_bias"])
-        Z = logit(np.clip(np.column_stack([p_lgb, p_xgb, p_gd]), 1e-5, 1 - 1e-5))
-        alpha = np.array([cal["meta_stack_alpha"][k] for k in ("lgb", "xgb", "gd_linear")])
+        weights = []
+        for name in self.features:
+            weights.append(cal["adam_gd_feature_weights"][name])
+        weights = np.array(weights)
+        p_gd = expit(X @ weights + cal["adam_gd_bias"])
+
+        # stack the three models
+        both = np.column_stack([p_lgb, p_xgb, p_gd])
+        Z = logit(np.clip(both, 1e-5, 1 - 1e-5))
+        alpha = np.array([cal["meta_stack_alpha"]["lgb"], cal["meta_stack_alpha"]["xgb"],
+                          cal["meta_stack_alpha"]["gd_linear"]])
         raw = expit(Z @ alpha + cal["meta_stack_bias"])
-        platt = cal["platt_calibrator"].predict_proba(logit(np.clip(raw, 1e-5, 1 - 1e-5)).reshape(-1, 1))[:, 1]
+
+        # calibrate
+        raw_logit = logit(np.clip(raw, 1e-5, 1 - 1e-5)).reshape(-1, 1)
+        platt = cal["platt_calibrator"].predict_proba(raw_logit)[:, 1]
         iso = cal["isotonic_calibrator"].predict(raw)
-        b = cal["blend_weights"]
-        return b["raw_stack"] * raw + b["platt"] * platt + b["isotonic"] * iso
+        blend = cal["blend_weights"]
+        return blend["raw_stack"] * raw + blend["platt"] * platt + blend["isotonic"] * iso
 
 
-# --------------------------------------------------------------------------- features
-def log_t(col, v):
-    v = np.asarray(v, dtype=float)
-    return np.sign(v) * np.log1p(np.abs(v)) if col in LOG_COLS else v
+# ---------------------------------------------------------------- features
+
+def log_transform(col, values):
+    values = np.asarray(values, dtype=float)
+    if col in LOG_COLS:
+        return np.sign(values) * np.log1p(np.abs(values))
+    return values
 
 
-def match_features(ref: pd.DataFrame, points: pd.DataFrame, weather: dict, regime=True):
-    """Training-identical domain matching, using the AOI's training rows as reference."""
+def match_features(ref, points, weather, regime=True):
+    # puts the points and the weather on the same scale as the training data of this area
     out = pd.DataFrame(index=points.index)
-    ev_ref = ref[~ref["is_dry_baseline"]]
-    for c in TERRAIN_COLS:
-        r = np.sort(ev_ref[c].dropna().values)
-        v = points[c].fillna(np.median(r)).values
-        ranks = np.clip((np.searchsorted(r, v) + 0.5) / (len(r) + 1.0), 0.005, 0.995)
-        out[f"m_{c}"] = norm.ppf(ranks)
+    flood_rows = ref[~ref["is_dry_baseline"]]
 
+    # terrain: rank inside the flood rows, then turn the rank into a normal distribution value
+    for c in TERRAIN_COLS:
+        sorted_values = np.sort(flood_rows[c].dropna().values)
+        values = points[c].fillna(np.median(sorted_values)).values
+        ranks = (np.searchsorted(sorted_values, values) + 0.5) / (len(sorted_values) + 1.0)
+        ranks = np.clip(ranks, 0.005, 0.995)
+        out["m_" + c] = norm.ppf(ranks)
+
+    # weather: -1 is the dry day, +1 is the flood day
     matched_weather = {}
     for c in WEATHER_COLS:
-        m_dry = float(np.mean(log_t(c, ref.loc[ref["is_dry_baseline"], c].fillna(0.0))))
-        m_ev = float(np.mean(log_t(c, ref.loc[~ref["is_dry_baseline"], c].fillna(0.0))))
-        mid, half = 0.5 * (m_dry + m_ev), max(0.5 * abs(m_ev - m_dry), 1e-4)
-        matched_weather[c] = float((log_t(c, weather[c]) - mid) / half)
-        out[f"m_{c}"] = matched_weather[c]
+        dry_mean = float(np.mean(log_transform(c, ref.loc[ref["is_dry_baseline"], c].fillna(0.0))))
+        flood_mean = float(np.mean(log_transform(c, ref.loc[~ref["is_dry_baseline"], c].fillna(0.0))))
+        middle = 0.5 * (dry_mean + flood_mean)
+        half = max(0.5 * abs(flood_mean - dry_mean), 1e-4)
+        matched_weather[c] = float((log_transform(c, weather[c]) - middle) / half)
+        out["m_" + c] = matched_weather[c]
 
     if regime:
-        r = float(np.mean([np.clip(matched_weather[c], -1.0, 1.0) for c in WEATHER_COLS]))
-        matched_weather["regime"] = r
+        clipped = []
         for c in WEATHER_COLS:
-            out[f"m_{c}"] = r
+            clipped.append(np.clip(matched_weather[c], -1.0, 1.0))
+        average = float(np.mean(clipped))
+        matched_weather["regime"] = average
+        for c in WEATHER_COLS:
+            out["m_" + c] = average
 
+    # two combined features that the model uses
     out["m_basin_x_river"] = -0.5 * out["m_elevation_m"] - 0.5 * out["m_dist_to_river_m"]
     out["m_storm_intensity"] = (0.4 * out["m_era5_soil_moisture_0_7cm"]
-                                + 0.3 * out["m_era5_precip_7d_mm"] + 0.3 * out["m_glofas_anomaly_ratio"])
+                                + 0.3 * out["m_era5_precip_7d_mm"]
+                                + 0.3 * out["m_glofas_anomaly_ratio"])
     matched_weather["storm_intensity"] = float(out["m_storm_intensity"].iloc[0])
     return out, matched_weather
 
 
 def tier_for(p):
-    return next(name for cut, name in TIERS if p >= cut)
+    for limit, name in TIERS:
+        if p >= limit:
+            return name
 
 
-def hexagonize(points: gpd.GeoDataFrame, prob_col: str) -> gpd.GeoDataFrame:
-    """Bin forecast points into flat-topped hexes; each hex = mean probability of its points."""
+def hexagonize(points, prob_col):
+    # groups the points in hexagons, every hexagon gets the average probability of its points
     utm = points.to_crs(points.estimate_utm_crs())
-    x, y = utm.geometry.x.values, utm.geometry.y.values
+    x = utm.geometry.x.values
+    y = utm.geometry.y.values
     r = HEX_RADIUS_M
-    # Axial hex coordinates (flat-top), rounded via cube rounding.
+
+    # find the hexagon of every point (axial coordinates, flat top)
     q = (2 / 3 * x) / r
     s = (-1 / 3 * x + math.sqrt(3) / 3 * y) / r
-    cx, cz = q, s
-    cy = -cx - cz
-    rx, ry, rz = np.round(cx), np.round(cy), np.round(cz)
-    dx, dy, dz = np.abs(rx - cx), np.abs(ry - cy), np.abs(rz - cz)
-    fix_x = (dx > dy) & (dx > dz)
-    fix_y = ~fix_x & (dy > dz)
-    rx = np.where(fix_x, -ry - rz, rx)
-    ry = np.where(fix_y, -rx - rz, ry)
-    rz = np.where(~fix_x & ~fix_y, -rx - ry, rz)
-    utm = utm.assign(hq=rx.astype(int), hr=rz.astype(int))
+    cube_x = q
+    cube_z = s
+    cube_y = -cube_x - cube_z
+
+    round_x = np.round(cube_x)
+    round_y = np.round(cube_y)
+    round_z = np.round(cube_z)
+
+    # after rounding the 3 values must still add up to 0, so fix the one that changed the most
+    diff_x = np.abs(round_x - cube_x)
+    diff_y = np.abs(round_y - cube_y)
+    diff_z = np.abs(round_z - cube_z)
+    fix_x = (diff_x > diff_y) & (diff_x > diff_z)
+    fix_y = (~fix_x) & (diff_y > diff_z)
+    round_x = np.where(fix_x, -round_y - round_z, round_x)
+    round_y = np.where(fix_y, -round_x - round_z, round_y)
+    round_z = np.where((~fix_x) & (~fix_y), -round_x - round_y, round_z)
+
+    utm = utm.assign(hq=round_x.astype(int), hr=round_z.astype(int))
 
     rows = []
-    for (hq, hr), g in utm.groupby(["hq", "hr"]):
-        px = r * 1.5 * hq
-        py = r * math.sqrt(3) * (hr + hq / 2)
-        poly = Polygon([(px + r * math.cos(math.radians(a)), py + r * math.sin(math.radians(a)))
-                        for a in range(0, 360, 60)])
-        p = float(g[prob_col].mean())
-        rows.append({"geometry": poly, "forecast_prob": round(p, 4),
-                     "forecast_prob_max": round(float(g[prob_col].max()), 4),
-                     "zone_tier": tier_for(p), "sample_points": int(len(g)),
-                     "aoi": g["event_code"].iloc[0]})
-    return gpd.GeoDataFrame(rows, crs=utm.crs).to_crs("EPSG:4326")
+    for (hq, hr), group in utm.groupby(["hq", "hr"]):
+        center_x = r * 1.5 * hq
+        center_y = r * math.sqrt(3) * (hr + hq / 2)
+
+        corners = []
+        for angle in range(0, 360, 60):
+            corner_x = center_x + r * math.cos(math.radians(angle))
+            corner_y = center_y + r * math.sin(math.radians(angle))
+            corners.append((corner_x, corner_y))
+
+        p = float(group[prob_col].mean())
+        rows.append({
+            "geometry": Polygon(corners),
+            "forecast_prob": round(p, 4),
+            "forecast_prob_max": round(float(group[prob_col].max()), 4),
+            "zone_tier": tier_for(p),
+            "sample_points": int(len(group)),
+            "aoi": group["event_code"].iloc[0],
+        })
+
+    hexes = gpd.GeoDataFrame(rows, crs=utm.crs)
+    return hexes.to_crs("EPSG:4326")
 
 
-# --------------------------------------------------------------------------- main
+# ---------------------------------------------------------------- run
+
 def compute_region(name, cfg, target, today, model, regime=True):
-    """Run the forecast for one region. Returns (summary, hexes, points); writes nothing."""
+    # returns (summary, hexagons, points). Does not write any file.
     samples = pd.read_parquet(cfg["samples"])
-    region_points, aoi_summaries = [], []
+    all_points = []
+    aoi_summaries = []
     sources = set()
 
     for code, aoi_cfg in cfg["aois"].items():
         ref = samples[samples["event_code"] == code]
-        pts = ref.drop_duplicates(["lon", "lat"]).copy()
-        centroid = (float(pts["lat"].mean()), float(pts["lon"].mean()))
-        w_lat, w_lon = aoi_cfg.get("weather", centroid)
-        r_lat, r_lon = aoi_cfg.get("river", centroid)
+        points = ref.drop_duplicates(["lon", "lat"]).copy()
 
-        source, weather = fetch_weather(w_lat, w_lon, target, today)
-        weather.update(fetch_river(r_lat, r_lon, target))
+        center = (float(points["lat"].mean()), float(points["lon"].mean()))
+        weather_lat, weather_lon = aoi_cfg.get("weather", center)
+        river_lat, river_lon = aoi_cfg.get("river", center)
+
+        source, weather = fetch_weather(weather_lat, weather_lon, target, today)
+        weather.update(fetch_river(river_lat, river_lon, target))
         sources.add(source)
 
-        matched, m_weather = match_features(ref, pts, weather, regime)
-        pts["forecast_prob"] = model.predict(matched[model.features])
-        region_points.append(pts)
+        matched, matched_weather = match_features(ref, points, weather, regime)
+        points["forecast_prob"] = model.predict(matched[model.features])
+        all_points.append(points)
 
-        probs = pts["forecast_prob"].values
+        probs = points["forecast_prob"].values
+
+        training_reference = {}
+        for c in WEATHER_COLS:
+            training_reference[c] = {
+                "dry_baseline": round(float(ref.loc[ref["is_dry_baseline"], c].mean()), 4),
+                "flood_event": round(float(ref.loc[~ref["is_dry_baseline"], c].mean()), 4),
+            }
+
+        rounded_weather = {}
+        for k, v in weather.items():
+            if isinstance(v, float):
+                rounded_weather[k] = round(v, 4)
+            else:
+                rounded_weather[k] = v
+
+        rounded_matched = {}
+        for k, v in matched_weather.items():
+            rounded_matched[k] = round(v, 3)
+
         aoi_summaries.append({
             "aoi": code,
             "aoi_name": str(ref["aoi_name"].iloc[0]),
-            "weather_point": [w_lat, w_lon],
-            "weather": {k: round(v, 4) if isinstance(v, float) else v for k, v in weather.items()},
-            "training_reference": {
-                c: {"dry_baseline": round(float(ref.loc[ref["is_dry_baseline"], c].mean()), 4),
-                    "flood_event": round(float(ref.loc[~ref["is_dry_baseline"], c].mean()), 4)}
-                for c in WEATHER_COLS
-            },
-            "weather_matched": {k: round(v, 3) for k, v in m_weather.items()},
-            "points": int(len(pts)),
+            "weather_point": [weather_lat, weather_lon],
+            "weather": rounded_weather,
+            "training_reference": training_reference,
+            "weather_matched": rounded_matched,
+            "points": int(len(points)),
             "mean_prob": round(float(probs.mean()), 4),
             "max_prob": round(float(probs.max()), 4),
             "share_ge_50pct": round(float((probs >= 0.5).mean()), 4),
         })
-        print(f"  {code}: {len(pts)} pts | 7d rain {weather['era5_precip_7d_mm']:.1f} mm, "
-              f"soil {weather['era5_soil_moisture_0_7cm']:.3f}, river x{weather['glofas_anomaly_ratio']:.2f} "
-              f"| dry(-1)..flood(+1) {m_weather.get('regime', m_weather['storm_intensity']):+.2f} | mean P {probs.mean():.1%}, max {probs.max():.1%}")
 
-    allpts = pd.concat(region_points, ignore_index=True)
-    gdf = gpd.GeoDataFrame(allpts, geometry=gpd.points_from_xy(allpts["lon"], allpts["lat"]), crs="EPSG:4326")
+        scale_value = matched_weather.get("regime", matched_weather["storm_intensity"])
+        print("  " + code + ": " + str(len(points)) + " points | 7d rain " + format(weather["era5_precip_7d_mm"], ".1f")
+              + " mm, soil " + format(weather["era5_soil_moisture_0_7cm"], ".3f")
+              + ", river x" + format(weather["glofas_anomaly_ratio"], ".2f")
+              + " | dry(-1)..flood(+1) " + format(scale_value, "+.2f")
+              + " | mean P " + format(probs.mean(), ".1%") + ", max " + format(probs.max(), ".1%"))
+
+    points_all = pd.concat(all_points, ignore_index=True)
+    gdf = gpd.GeoDataFrame(points_all, geometry=gpd.points_from_xy(points_all["lon"], points_all["lat"]),
+                           crs="EPSG:4326")
     hexes = hexagonize(gdf, "forecast_prob")
-    tier_counts = hexes["zone_tier"].value_counts().reindex([t for _, t in TIERS], fill_value=0)
-    area_km2 = (3 * math.sqrt(3) / 2 * HEX_RADIUS_M ** 2) / 1e6
+
+    tier_names = []
+    for limit, tier in TIERS:
+        tier_names.append(tier)
+    tier_counts = hexes["zone_tier"].value_counts().reindex(tier_names, fill_value=0)
+    hex_area_km2 = (3 * math.sqrt(3) / 2 * HEX_RADIUS_M ** 2) / 1e6
+
+    tier_hex_counts = {}
+    tier_area = {}
+    for tier in tier_names:
+        tier_hex_counts[tier] = int(tier_counts[tier])
+        tier_area[tier] = round(int(tier_counts[tier]) * hex_area_km2, 2)
+
+    tier_thresholds = {}
+    for limit, tier in TIERS:
+        tier_thresholds[tier] = limit
+
+    if regime:
+        weather_mode = "regime"
+    else:
+        weather_mode = "per_feature"
 
     summary = {
         "region": name,
@@ -301,15 +406,15 @@ def compute_region(name, cfg, target, today, model, regime=True):
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "model": "flood_v4 ensemble (3x LightGBM + 3x XGBoost + Adam-GD, meta-stacked, Platt+isotonic)",
         "weather_source": sorted(sources),
-        "weather_mode": "regime" if regime else "per_feature",
+        "weather_mode": weather_mode,
         "river_source": "GloFAS v4 (Open-Meteo flood API)",
-        "tier_thresholds": {name_: cut for cut, name_ in TIERS},
+        "tier_thresholds": tier_thresholds,
         "hex_radius_m": HEX_RADIUS_M,
         "hex_count": int(len(hexes)),
-        "tier_hex_counts": {k: int(v) for k, v in tier_counts.items()},
-        "tier_area_km2": {k: round(int(v) * area_km2, 2) for k, v in tier_counts.items()},
-        "mean_prob": round(float(allpts["forecast_prob"].mean()), 4),
-        "max_prob": round(float(allpts["forecast_prob"].max()), 4),
+        "tier_hex_counts": tier_hex_counts,
+        "tier_area_km2": tier_area,
+        "mean_prob": round(float(points_all["forecast_prob"].mean()), 4),
+        "max_prob": round(float(points_all["forecast_prob"].max()), 4),
         "aois": aoi_summaries,
     }
     return summary, hexes, gdf
@@ -317,42 +422,55 @@ def compute_region(name, cfg, target, today, model, regime=True):
 
 def write_region(out_dir, summary, hexes):
     name = summary["region"]
-    region_dir = out_dir / name
-    region_dir.mkdir(parents=True, exist_ok=True)
-    hexes.to_file(region_dir / "forecast_flood_zones.geojson", driver="GeoJSON")
-    (region_dir / "forecast.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"  -> {region_dir}/forecast_flood_zones.geojson ({len(hexes)} hexes: "
-          + ", ".join(f"{k} {v}" for k, v in summary["tier_hex_counts"].items()) + ")")
-    return region_dir
+    folder = out_dir / name
+    folder.mkdir(parents=True, exist_ok=True)
+
+    hexes.to_file(folder / "forecast_flood_zones.geojson", driver="GeoJSON")
+    with open(folder / "forecast.json", "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2, ensure_ascii=False)
+
+    text = ""
+    for tier, count in summary["tier_hex_counts"].items():
+        text = text + tier + " " + str(count) + ", "
+    print("  -> " + str(folder) + "/forecast_flood_zones.geojson (" + str(len(hexes)) + " hexes: " + text.rstrip(", ") + ")")
+    return folder
 
 
 def run_region(name, cfg, target, today, model, out_dir, regime=True):
-    summary, hexes, _ = compute_region(name, cfg, target, today, model, regime)
+    summary, hexes, points = compute_region(name, cfg, target, today, model, regime)
     write_region(out_dir, summary, hexes)
     return summary
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--date", help="target date YYYY-MM-DD (default: tomorrow, UTC)")
-    ap.add_argument("--region", choices=sorted(REGIONS), action="append", help="region(s) to run (default: all)")
-    ap.add_argument("--per-feature-weather", action="store_true",
-                    help="feed each matched weather feature separately (can extrapolate far outside training)")
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"output root (default: {DEFAULT_OUT})")
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--date", help="target date YYYY-MM-DD (default: tomorrow, UTC)")
+    parser.add_argument("--region", choices=sorted(REGIONS), action="append", help="region (default: all)")
+    parser.add_argument("--per-feature-weather", action="store_true",
+                        help="use every weather value on its own (can go far outside the training data)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output folder")
+    args = parser.parse_args()
 
     today = datetime.now(timezone.utc).date()
-    target = date.fromisoformat(args.date) if args.date else today + timedelta(days=1)
-    model = FloodEnsemble()
-    print(f"AEGIS VECTOR flood forecast for {target} (models: {len(model.lgb['models'])} LGB + "
-          f"{len(model.xgb['models'])} XGB, {len(model.features)} features)")
+    if args.date:
+        target = date.fromisoformat(args.date)
+    else:
+        target = today + timedelta(days=1)
 
-    for name in args.region or sorted(REGIONS):
-        print(f"\n[{name}]")
+    model = FloodEnsemble()
+    print("AEGIS VECTOR flood forecast for " + str(target) + " (" + str(len(model.lgb["models"])) + " LGB + "
+          + str(len(model.xgb["models"])) + " XGB, " + str(len(model.features)) + " features)")
+
+    regions = args.region
+    if not regions:
+        regions = sorted(REGIONS)
+
+    for name in regions:
+        print("\n[" + name + "]")
         try:
             run_region(name, REGIONS[name], target, today, model, args.out, not args.per_feature_weather)
-        except Exception as exc:  # keep going with the other regions
-            print(f"  FAILED: {exc}", file=sys.stderr)
+        except Exception as error:  # one region failing should not stop the others
+            print("  FAILED: " + str(error), file=sys.stderr)
 
 
 if __name__ == "__main__":
