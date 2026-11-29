@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "region": {
+    "id": "galati",
+    "name": "Galați",
+    "country_code": "RO",
+    "activation_code": "EMSR758",
+    "aoi_code": "EMSR758_AOI03"
+  },
+  "event_date": "2024-09-14",
+  "source_archive": "galati_export.zip",
+  "source_manifest": "site_export/model_manifest.json",
+  "declared_active_flood_model": "gd_tuned_ensemble",
+  "kpis": {
+    "cell_points": 45,
+    "physical_masts": 6,
+    "cell_risk_tiers": {
+      "Low": 3,
+      "Medium": 16,
+      "High": 16,
+      "Critical": 10
+    },
+    "high_or_critical_cell_points": 26,
+    "observed_flooded_cell_points": null,
+    "power_assets": 383,
+    "power_lines_flagged_as_intersecting_flood": 6,
+    "flood_extent_features": 180
+  },
+  "availability": {
+    "population_zones": false,
+    "cell_mast_mapping": false,
+    "observed_operational_status": false,
+    "repair_durations": false,
+    "verified_accessibility": false,
+    "critical_services": false
+  },
+  "metrics": [
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.9464,
+      "unit": "ratio",
+      "scope": "9_events",
+      "evaluation": "loeo_mean",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "mean_9event_loeo_roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.9287,
+      "unit": "ratio",
+      "scope": "galati",
+      "evaluation": "spatial_hex",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "galati_hex_spatial_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.9595468750000001,
+      "unit": "ratio",
+      "scope": "EMSR758_AOI03",
+      "evaluation": "loeo_all",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[3].v2_all_roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.9495906250000001,
+      "unit": "ratio",
+      "scope": "EMSR758_AOI03",
+      "evaluation": "loeo_event_day",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[3].v2_evday_roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "accuracy",
+      "value": 0.890625,
+      "unit": "ratio",
+      "scope": "EMSR758_AOI03",
+      "evaluation": "loeo_event_day",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[3].v2_evday_acc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "f1",
+      "value": 0.8958953004164188,
+      "unit": "ratio",
+      "scope": "EMSR758_AOI03",
+      "evaluation": "loeo_event_day",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[3].v2_evday_f1",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_lgbm_model",
+      "name": "roc_auc",
+      "value": 0.7063,
+      "unit": "ratio",
+      "scope": "EMSR758",
+      "evaluation": "holdout",
+      "source_file": "site_export/model_manifest.json",
+      "source_field": "flood_model.galati_holdout_emsr758.roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_lgbm_model",
+      "name": "pr_auc",
+      "value": 0.5201,
+      "unit": "ratio",
+      "scope": "EMSR758",
+      "evaluation": "holdout",
+      "source_file": "site_export/model_manifest.json",
+      "source_field": "flood_model.galati_holdout_emsr758.pr_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_lgbm_model",
+      "name": "brier_score",
+      "value": 0.3334,
+      "unit": "ratio",
+      "scope": "EMSR758",
+      "evaluation": "holdout",
+      "source_file": "site_export/model_manifest.json",
+      "source_field": "flood_model.galati_holdout_emsr758.brier_score",
+      "provenance": "ml_reported"
+    }
+  ]
+}

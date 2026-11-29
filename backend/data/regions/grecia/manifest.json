@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "region": {
+    "id": "grecia",
+    "name": "Grecia",
+    "country_code": "GR",
+    "activation_code": "EMSR692",
+    "aoi_code": "EMSR692_AOI03"
+  },
+  "event_date": null,
+  "source_archive": "grecia_export.zip",
+  "source_manifest": "site_export/model_manifest.json",
+  "declared_active_flood_model": null,
+  "kpis": {
+    "cell_points": 255,
+    "physical_masts": 34,
+    "cell_risk_tiers": {
+      "Low": 36,
+      "Medium": 136,
+      "High": 60,
+      "Critical": 23
+    },
+    "high_or_critical_cell_points": 83,
+    "observed_flooded_cell_points": 49,
+    "power_assets": 121,
+    "power_lines_flagged_as_intersecting_flood": 27,
+    "flood_extent_features": 598
+  },
+  "availability": {
+    "population_zones": false,
+    "cell_mast_mapping": false,
+    "observed_operational_status": false,
+    "repair_durations": false,
+    "verified_accessibility": false,
+    "critical_services": false
+  },
+  "metrics": [
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.9464,
+      "unit": "ratio",
+      "scope": "9_events",
+      "evaluation": "loeo_mean",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "mean_9event_loeo_roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.8493,
+      "unit": "ratio",
+      "scope": "grecia",
+      "evaluation": "spatial_hex",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "grecia_hex_spatial_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.905128125,
+      "unit": "ratio",
+      "scope": "EMSR692_AOI03",
+      "evaluation": "loeo_all",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[7].v2_all_roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "roc_auc",
+      "value": 0.8598015625,
+      "unit": "ratio",
+      "scope": "EMSR692_AOI03",
+      "evaluation": "loeo_event_day",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[7].v2_evday_roc_auc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "accuracy",
+      "value": 0.780625,
+      "unit": "ratio",
+      "scope": "EMSR692_AOI03",
+      "evaluation": "loeo_event_day",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[7].v2_evday_acc",
+      "provenance": "ml_reported"
+    },
+    {
+      "model": "flood_v2",
+      "name": "f1",
+      "value": 0.7871437234687689,
+      "unit": "ratio",
+      "scope": "EMSR692_AOI03",
+      "evaluation": "loeo_event_day",
+      "source_file": "site_export/flood_v2_metrics.json",
+      "source_field": "per_event[7].v2_evday_f1",
+      "provenance": "ml_reported"
+    }
+  ]
+}

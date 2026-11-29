@@ -1,0 +1,89 @@
+
+{
+    "name": "Synthetic recovery test",
+    "source": "simulated",
+    "towers": [
+        {
+            "id": "T1",
+            "name": "Tower 1",
+            "latitude": 45.40,
+            "longitude": 28.00,
+            "status": "damaged",
+            "coverage_radius": 3.0,
+            "repair_time": 4.0,
+            "accessible": true
+        },
+        {
+            "id": "T2",
+            "name": "Tower 2",
+            "latitude": 45.40,
+            "longitude": 28.04,
+            "status": "damaged",
+            "coverage_radius": 3.0,
+            "repair_time": 1.0,
+            "accessible": true
+        },
+        {
+            "id": "T3",
+            "name": "Tower 3",
+            "latitude": 45.40,
+            "longitude": 28.08,
+            "status": "operational",
+            "coverage_radius": 3.0,
+            "repair_time": 0.0,
+            "accessible": true
+        }
+    ],
+    "population_zones": [
+        {
+            "id": "Z1",
+            "name": "Zone 1",
+            "latitude": 45.40,
+            "longitude": 27.98,
+            "population": 1000,
+            "tower_ids": ["T1"]
+        },
+        {
+            "id": "Z2",
+            "name": "Zone 2",
+            "latitude": 45.40,
+            "longitude": 28.02,
+            "population": 2000,
+            "tower_ids": ["T1", "T2"]
+        },
+        {
+            "id": "Z3",
+            "name": "Zone 3",
+            "latitude": 45.40,
+            "longitude": 28.06,
+            "population": 1500,
+            "tower_ids": ["T2", "T3"]
+        },
+        {
+            "id": "Z4",
+            "name": "Zone 4",
+            "latitude": 45.40,
+            "longitude": 28.10,
+            "population": 500,
+            "tower_ids": ["T3"]
+        }
+    ],
+    "repair_crews": [
+        {
+            "id": "C1",
+            "latitude": 45.40,
+            "longitude": 28.00,
+            "available": true
+        }
+    ],
+    "critical_services": [
+        {
+            "id": "S1",
+            "name": "Hospital",
+            "type": "hospital",
+            "zone_id": "Z2",
+            "priority": 5
+        }
+    ],
+    "hazards": []
+}

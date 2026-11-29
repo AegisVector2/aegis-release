@@ -6,6 +6,33 @@ data/raw/**
 !data/raw/manifest.csv
 data/processed/**
 !data/processed/.gitkeep
+
+# Python
 .venv/
 __pycache__/
 *.py[cod]
+.env
+.pytest_cache/
+
+# Node / Cloudflare
+/target
+node_modules/
+.wrangler/
+.dev.vars
+
+# Local files
+AGENTS.md
+/galati_export.zip
+/grecia_export.zip
+*:Zone.Identifier
+
+# Wildfire model: 105 MB checkpoint (over GitHub's 100 MB limit), Sentinel-2 cache, raster
+backend/data/model/fire/*.pt
+backend/data/cache/
+backend/data/regions/*/fire_prob.tif
+
+# Raw Drive downloads (multi-GB zips, notebook exports): not for git
+drive-download-*/
+greecefire/
+model_weights_export-*/
+pitch_charts-*/

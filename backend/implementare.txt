@@ -1,0 +1,1431 @@
+AEGIS VECTOR - IMPLEMENTARE BACKEND
+========================================
+
+1. CONFIGURAREA PROIECTULUI
+
+Backendul este dezvoltat în Python 3.12, folosind frameworkul FastAPI. Dezvoltarea se realizează în WSL, pe Ubuntu, în branchul backend al repository-ului comun.
+
+A fost creat un mediu virtual (.venv) pentru izolarea bibliotecilor proiectului de cele ale sistemului de operare.
+
+2. REQUIREMENTS.TXT
+
+Conține bibliotecile necesare dezvoltării backendului:
+
+- fastapi: permite crearea endpointurilor prin care frontendul comunică cu backendul.
+- uvicorn: pornește și menține serverul aplicației.
+- pydantic: definește și validează structurile de date.
+- numpy: permite efectuarea calculelor numerice.
+- pandas: permite prelucrarea și organizarea seturilor de date.
+- networkx: permite reprezentarea rețelelor prin grafuri și aplicarea algoritmilor pe acestea.
+- shapely: permite efectuarea operațiilor geometrice, precum intersecția dintre zone inundate și infrastructură.
+- geopandas: permite prelucrarea datelor geografice.
+- pytest: permite testarea automată a codului.
+
+3. MAIN.PY
+
+Reprezintă punctul de intrare în aplicația backend.
+
+Prin FastAPI() este creată instanța aplicației, având numele, descrierea și versiunea proiectului.
+
+Funcția root():
+- Este apelată prin GET /.
+- Returnează numele proiectului și starea serverului.
+
+Funcția health():
+- Este apelată prin GET /api/health.
+- Permite verificarea disponibilității backendului.
+
+Serverul este pornit folosind comanda:
+
+uvicorn main:app --reload
+
+Parametrul --reload permite repornirea automată a serverului atunci când codul sursă este modificat.
+
+La adresa localhost:8000/docs este disponibilă interfața Swagger, prin care pot fi vizualizate și testate endpointurile.
+
+4. MODELS.PY
+
+Conține modelele de date utilizate în cadrul aplicației.
+
+Toate clasele moștenesc BaseModel din biblioteca Pydantic. Astfel, datele pot fi validate automat și convertite în format JSON.
+
+Field permite impunerea unor restricții asupra valorilor numerice, iar Literal permite limitarea valorilor la un set prestabilit.
+
+4.1. Clasa Tower
+
+Reprezintă o antenă de telecomunicații.
+
+Atribute:
+- id: identificatorul unic al antenei.
+- name: denumirea antenei.
+- latitude: latitudinea antenei.
+- longitude: longitudinea antenei.
+- status: starea antenei (operational, damaged sau offline).
+- coverage_radius: raza de acoperire, exprimată în kilometri.
+- repair_time: durata estimată a reparației, exprimată în ore.
+- accessible: indică dacă antena este accesibilă echipelor de intervenție.
+
+Clasa va fi utilizată pentru identificarea antenelor avariate și stabilirea priorității intervențiilor.
+
+4.2. Clasa PopulationZone
+
+Reprezintă o zonă locuită care poate fi deservită de una sau mai multe antene.
+
+Atribute:
+- id: identificatorul zonei.
+- name: denumirea zonei.
+- latitude: latitudinea zonei.
+- longitude: longitudinea zonei.
+- population: numărul de locuitori.
+- tower_ids: lista identificatorilor antenelor care acoperă zona.
+
+Utilizarea unei liste de antene permite reprezentarea acoperirii suprapuse și evitarea numărării multiple a populației reconectate.
+
+4.3. Clasa RepairCrew
+
+Reprezintă o echipă de intervenție.
+
+Atribute:
+- id: identificatorul echipei.
+- latitude: latitudinea poziției echipei.
+- longitude: longitudinea poziției echipei.
+- available: indică disponibilitatea echipei.
+
+Clasa va fi utilizată pentru distribuirea echipelor către infrastructura avariată.
+
+4.4. Clasa CriticalService
+
+Reprezintă un serviciu esențial, precum un spital sau un centru de intervenție.
+
+Atribute:
+- id: identificatorul serviciului.
+- name: denumirea serviciului.
+- type: tipul serviciului.
+- zone_id: identificatorul zonei în care se află.
+- priority: nivelul de prioritate, între 1 și 5.
+
+Clasa permite introducerea serviciilor esențiale în algoritmul de prioritizare a reparațiilor.
+
+4.5. Clasa Hazard
+
+Reprezintă un pericol natural sau de mediu.
+
+Atribute:
+- id: identificatorul pericolului.
+- type: tipul pericolului, de exemplu inundație.
+- severity: severitatea pericolului, între 0 și 1.
+- geometry: reprezentarea geografică în format GeoJSON.
+- source: sursa informației.
+
+Clasa va permite integrarea datelor Copernicus și identificarea infrastructurii expuse la riscuri.
+
+4.6. Clasa Telemetry
+
+Reprezintă un mesaj primit privind starea unei antene.
+
+Atribute:
+- tower_id: identificatorul antenei.
+- status: starea raportată a antenei.
+- timestamp: momentul generării mesajului, exprimat în secunde Unix.
+- nonce: identificator utilizat pentru prevenirea reutilizării mesajelor.
+- signature: semnătura criptografică a mesajului.
+
+Clasa va fi utilizată de componenta Aegis Trust pentru verificarea autenticității și integrității informațiilor primite.
+
+5. GITIGNORE
+
+Exclude din repository fișierele care nu trebuie distribuite:
+
+- .venv/ - mediul virtual Python.
+- __pycache__/ - fișiere generate automat de Python.
+- *.pyc - fișiere Python compilate.
+- .env - variabile de mediu și eventuale chei secrete.
+- .pytest_cache/ - fișiere temporare generate în timpul testării.
+
+6. STRUCTURA COMPONENTELOR URMĂTOARE
+
+services/recover.py:
+Va conține algoritmii de prioritizare și optimizare a reparațiilor.
+
+services/trust.py:
+Va conține mecanismele de autentificare criptografică și verificare a mesajelor.
+
+services/watch.py:
+Va conține algoritmii de analiză geografică și evaluare a riscurilor.
+
+data/:
+Va conține seturile de date simulate și datele geografice reale.
+
+tests/:
+Va conține testele automate ale componentelor backend.
+
+7. DATA/SCENARIO.JSON
+
+Conține un scenariu simulat utilizat pentru dezvoltarea și testarea algoritmilor Aegis Recover.
+
+Scenariul conține:
+- 3 antene de telecomunicații.
+- 4 zone de populație.
+- 5000 de locuitori.
+- 1 echipă de intervenție.
+- 1 serviciu esențial.
+
+Datele sunt sintetice și nu reprezintă infrastructură reală.
+
+8. SERVICES/LOADER.PY
+
+Conține funcția load_scenario(), care citește fișierul scenario.json și transformă datele în obiecte definite în models.py.
+
+Biblioteca json permite citirea datelor, iar pathlib permite localizarea fișierelor independent de directorul curent al terminalului.
+
+Obiectele sunt validate automat prin Pydantic.
+
+9. SERVICES/RECOVER.PY
+
+Funcția disconnected_population(towers, zones):
+
+- Primește lista antenelor și lista zonelor de populație.
+- Construiește o mulțime cu identificatorii antenelor operaționale.
+- Parcurge fiecare zonă de populație.
+- Verifică dacă zona este acoperită de cel puțin o antenă operațională.
+- Adună populația zonelor fără conectivitate.
+- Returnează numărul total de persoane fără conectivitate.
+
+Prin această metodă evităm numărarea multiplă a populației din zonele cu acoperire suprapusă.
+
+Funcția reprezintă baza algoritmilor de recuperare și a calculului indicatorului person-hours of lost connectivity.
+
+10. SERVICES/RECOVER.PY - ALGORITMI DE RECUPERARE
+
+Functia marginal_benefit(tower, towers, zones):
+
+Calculeaza numarul suplimentar de persoane care ar fi reconectate prin repararea unei antene. Creeaza copii ale obiectelor Tower, simuleaza reparatia si calculeaza diferenta dintre populatia deconectata initial si cea deconectata dupa reparatie.
+
+Functia repairable_towers(towers):
+
+Selecteaza antenele neoperationale care sunt accesibile echipelor de interventie.
+
+Functia conventional_strategy(towers):
+
+Reprezinta strategia de referinta. Antenele accesibile si neoperationale sunt sortate dupa identificator, fara optimizarea impactului asupra populatiei.
+
+Functia optimized_strategy(towers, zones):
+
+Implementeaza un algoritm greedy de prioritizare a reparatiilor.
+
+Pentru fiecare antena se calculeaza scorul:
+
+scor = populatie reconectata suplimentar / durata reparatiei
+
+Este selectata antena cu scorul maxim. Reparatia este simulata, iar scorurile antenelor ramase sunt recalculate.
+
+Algoritmul tine cont de suprapunerea zonelor de acoperire si nu modifica datele originale.
+
+11. TESTS/TEST_RECOVER.PY
+
+Contine teste automate implementate cu Pytest.
+
+Sunt verificate:
+- Calcularea populatiei fara conectivitate.
+- Calcularea beneficiului marginal.
+- Ordinea reparatiilor conventionale.
+- Ordinea reparatiilor optimizate.
+- Pastrarea integritatii datelor originale.
+
+12. SERVICES/SIMULATION.PY
+
+Contine motorul de simulare si evaluare a strategiilor de recuperare.
+
+Functia simulate_recovery(towers, zones, repair_order):
+
+Primeste lista antenelor, lista zonelor de populatie si ordinea reparatiilor.
+
+Creeaza copii ale antenelor pentru a nu modifica datele originale.
+
+Pentru fiecare reparatie:
+- Identifica si valideaza antena.
+- Calculeaza impactul lipsei conectivitatii pe durata reparatiei.
+- Actualizeaza timpul total scurs.
+- Marcheaza antena ca operationala.
+- Recalculeaza populatia deconectata.
+- Salveaza rezultatele intermediare in timeline.
+
+Indicatorul person_hours_lost este calculat prin insumarea produselor dintre populatia deconectata si durata fiecarei reparatii.
+
+Functia returneaza ordinea reparatiilor, populatia deconectata initial si final, populatia reconectata, durata totala, impactul cumulat si evolutia recuperarii.
+
+Functia compare_strategies(towers, zones):
+
+Executa strategia conventionala si strategia optimizata, folosind aceleasi date initiale.
+
+Compara rezultatele simularilor si calculeaza numarul de persoana-ore economisite si reducerea procentuala a impactului.
+
+Lista timeline permite transmiterea evolutiei recuperarii catre frontend pentru reprezentari grafice.
+
+13. TESTS/TEST_SIMULATION.PY
+
+Contine sapte teste automate pentru verificarea motorului de simulare.
+
+Sunt verificate:
+- Rezultatele strategiei conventionale.
+- Rezultatele strategiei optimizate.
+- Reducerea procentuala a impactului.
+- Evolutia populatiei deconectate.
+- Nemodificarea datelor originale.
+- Tratarea identificatorilor inexistenti.
+- Tratarea antenelor inaccesibile.
+
+Rezultatele asteptate pentru scenariul sintetic:
+- Strategia conventionala: 12000 persoana-ore.
+- Strategia optimizata: 7000 persoana-ore.
+- Diferenta: 5000 persoana-ore.
+- Reducerea impactului: 41,67%.
+
+Rezultatele se refera exclusiv la scenariul sintetic si nu reprezinta o validare pe infrastructura reala.
+
+14. CONVENTII DE DENUMIRE SI LIZIBILITATE
+
+Variabilele locale, parametrii functiilor si comentariile sunt scrise in limba romana, fara diacritice, folosind denumiri sugestive.
+
+Numele claselor, functiilor, atributelor, fisierelor si cheilor JSON sunt pastrate in limba engleza pentru compatibilitatea dintre componentele proiectului.
+
+Sunt preferate structurile de control explicite si usor de urmarit.
+
+Refactorizarea nu modifica logica algoritmilor sau rezultatele numerice asteptate.
+
+15. MAIN.PY - INTEGRAREA AEGIS RECOVER
+
+Aplicatia FastAPI este extinsa cu trei endpointuri noi.
+
+GET /api/scenario
+
+Incarca si returneaza toate datele scenariului curent, inclusiv antenele, zonele de populatie, echipele de interventie, serviciile esentiale si pericolele.
+
+GET /api/recover/status
+
+Calculeaza si returneaza starea initiala a retelei:
+- Numarul total de antene.
+- Numarul antenelor operationale.
+- Numarul antenelor neoperationale.
+- Numarul antenelor reparabile.
+- Populatia totala.
+- Populatia conectata.
+- Populatia deconectata.
+
+GET /api/recover/compare
+
+Executa simularea strategiilor conventionale si optimizate si returneaza rezultatele comparative.
+
+Endpointurile permit departamentului Frontend sa utilizeze algoritmii backendului prin cereri HTTP.
+
+Logica algoritmica ramane separata in directorul services.
+
+Interfata Swagger este disponibila la /docs si permite testarea manuala a API-ului.
+
+16. Extinderea modelelor de date
+
+Am actualizat fisierul models.py pentru a pregati integrarea cu departamentele Research, Machine Learning si Frontend.
+
+- Am adaugat provenienta datelor despre antene si populatie.
+- Am separat provenienta starii operationale de provenienta infrastructurii.
+- Am adaugat viteza medie de deplasare a echipelor de interventie.
+- Am adaugat data observarii pericolelor naturale.
+- Am imbunatatit validarea mesajelor de telemetrie.
+- Am introdus clasa TowerRisk pentru evaluarea expunerii antenelor la inundatii si integrarea rezultatelor ML.
+- Am introdus clasa Scenario pentru structurarea si validarea scenariilor.
+
+Expunerea la inundatii nu implica automat avarierea unei antene. Datele necunoscute despre expunere sunt reprezentate prin None, iar datele operationale simulate sunt marcate explicit.
+
+Modificarile urmaresc pastrarea compatibilitatii cu scenariul sintetic existent.
+
+17. Actualizarea serviciului de incarcare a scenariilor
+
+Am modificat fisierul services/loader.py pentru a utiliza clasa Scenario.
+
+Am introdus doua niveluri de validare:
+- Validarea structurii si a tipurilor de date prin Pydantic.
+- Validarea relatiilor dintre componente prin functia validate_scenario.
+
+Sunt verificate:
+- Identificatorii duplicati ai antenelor, zonelor, echipelor si serviciilor esentiale.
+- Existenta antenelor asociate zonelor de populatie.
+- Existenta zonelor asociate serviciilor esentiale.
+- Existenta antenelor asociate evaluarilor de risc.
+
+Am adaugat suport pentru lista tower_risks.
+
+Am pastrat rezultatul functiei load_scenario sub forma unui dictionar pentru compatibilitatea cu serviciile si testele implementate anterior.
+
+18. Optimizarea serviciului Recover
+
+Am actualizat fisierul services/recover.py.
+
+Am introdus functiile operational_tower_ids si is_connected pentru reutilizarea codului de verificare a conectivitatii.
+
+Am optimizat functia marginal_benefit prin calcularea directa a populatiei care poate fi reconectata, fara copierea tuturor antenelor.
+
+Am introdus functia recovery_score pentru calcularea scorului unei interventii si tratarea duratelor nule de reparatie.
+
+Am introdus functia critical_service_benefit pentru calcularea beneficiului reconectarii serviciilor esentiale.
+
+Am introdus strategia priority_strategy, care ia in considerare atat populatia reconectata, cat si prioritatea serviciilor esentiale.
+
+Ponderea serviciilor esentiale este configurabila si are momentan valoarea implicita 500.
+
+Am pastrat compatibilitatea cu functiile si testele anterioare.
+
+Algoritmii folosesc o abordare greedy si recalculeaza beneficiile dupa fiecare reparatie. Nu garanteaza optimul global.
+
+19. Extinderea motorului de simulare Recover
+
+Am actualizat fisierul services/simulation.py pentru compararea celor trei strategii de recuperare: conventional, optimized si priority.
+
+Am introdus functia disconnected_services pentru identificarea serviciilor esentiale deconectate si functia service_weight pentru calcularea sumei prioritatilor acestora.
+
+Am introdus indicatorii service_hours_lost si weighted_service_hours_lost pentru evaluarea impactului asupra serviciilor esentiale.
+
+Am extins evolutia temporala a simularii cu informatii despre serviciile deconectate si reconectate.
+
+Am introdus un orizont comun de simulare pentru compararea corecta a strategiilor si contabilizarea pierderilor dupa ultima reparatie.
+
+Am introdus functia improvement_percent pentru calcularea imbunatatirilor procentuale.
+
+Am pastrat compatibilitatea cu functiile, testele si structurile de date anterioare.
+
+Simularea presupune momentan o singura echipa de interventie si nu include timpii de deplasare.
+
+20. Implementarea componentei Aegis Watch
+
+Am implementat fisierul services/watch.py pentru evaluarea expunerii infrastructurii de telecomunicatii la pericole naturale.
+
+Am utilizat biblioteca Shapely pentru operatiile geometrice.
+
+Am introdus urmatoarele functii:
+- tower_intersects_hazard
+- exposed_towers
+- classify_risk
+- assess_tower
+- assess_network
+- watch_summary
+
+Componenta permite identificarea antenelor care intersecteaza zone de pericol reprezentate prin geometrii GeoJSON.
+
+Am introdus clasificarea probabilitatilor de expunere in cinci categorii: low, medium, high, critical si unknown.
+
+Am pregatit integrarea rezultatelor Research si Machine Learning prin clasa TowerRisk.
+
+Am introdus indicatori generali pentru interfata Frontend.
+
+Am pastrat separarea dintre expunerea la pericole si starea operationala a infrastructurii.
+
+Lipsa datelor este reprezentata prin valori necunoscute si nu este interpretata drept absenta riscului.
+
+Pragurile de clasificare sunt provizorii si configuratia finala va fi stabilita impreuna cu departamentul Machine Learning.
+
+21. Implementarea modulului Trust (services/trust.py)
+
+Modulul Trust verifica integritatea fisierelor si autenticitatea mesajelor de telemetrie.
+
+Functii implementate:
+
+- file_sha256: calculeaza amprenta SHA-256 a unui fisier.
+- verify_file_integrity: compara amprenta calculata cu cea asteptata.
+- verify_manifest: verifica existenta, dimensiunea si integritatea fisierelor din manifestul Research.
+- telemetry_payload: construieste mesajul care trebuie autentificat.
+- sign_telemetry: genereaza semnatura HMAC-SHA256.
+- verify_signature: verifica semnatura mesajului.
+
+Clasa TrustService gestioneaza autentificarea telemetriei, validarea timestampului, detectarea atacurilor replay prin nonce si memorarea ultimei stari verificate.
+
+Mesajele respinse nu modifica ultima stare verificata a antenei.
+
+Pentru prototip, starile si nonce-urile sunt memorate local, in memoria aplicatiei. Cheile de autentificare sunt furnizate la initializarea serviciului.
+
+22. Integrarea modulelor in API (main.py)
+
+Am integrat modulele Watch, Trust si Recover in aplicatia FastAPI.
+
+Endpointurile permit accesarea datelor scenariului, evaluarea riscurilor, determinarea starii retelei, compararea strategiilor de recuperare si verificarea telemetriei.
+
+Am adaugat suport CORS pentru comunicarea cu aplicatia Frontend.
+
+Cheile de autentificare Trust sunt incarcate din variabila de mediu AEGIS_TRUST_KEYS, fara a fi stocate direct in cod.
+
+Strategiile de recuperare utilizeaza si informatiile despre serviciile esentiale.
+
+Documentatia interactiva a API-ului este disponibila prin Swagger UI la /docs.
+
+23. Actualizarea dependentelor (requirements.txt)
+
+Am adaugat biblioteca httpx pentru testarea automata a endpointurilor FastAPI prin TestClient.
+
+Modulul Trust utilizeaza biblioteci standard Python si nu necesita dependente suplimentare.
+
+Dependentele pentru procesarea datelor brute Research sunt gestionate separat prin requirements-data.txt.
+
+24. Testarea automata a backendului
+
+Am implementat 53 de teste automate folosind pytest:
+
+- test_recover.py: 5 teste
+- test_simulation.py: 7 teste
+- test_loader.py: 6 teste
+- test_watch.py: 7 teste
+- test_trust.py: 14 teste
+- test_api.py: 14 teste
+
+Toate cele 53 de teste au trecut.
+
+Au fost verificate validarea datelor, algoritmii de recuperare, simularea temporala, evaluarea riscurilor, integritatea fisierelor, autentificarea telemetriei si endpointurile API.
+
+Testele pot fi executate folosind comanda:
+python -m pytest -v
+
+
+25. Finalizarea versiunii Backend 0.2.0
+
+Backendul contine cele trei componente principale ale proiectului Aegis Vector:
+
+WATCH - evaluarea riscurilor si identificarea infrastructurii expuse.
+
+TRUST - verificarea integritatii datelor, autentificarea telemetriei si detectarea atacurilor replay.
+
+RECOVER - optimizarea ordinii de reparare a infrastructurii si simularea reconectarii populatiei.
+
+Toate componentele sunt integrate prin FastAPI.
+
+In scenariul sintetic, strategia optimizata reduce impactul de la 12000 la 7000 person-hours lost, reprezentand o imbunatatire de 41.67%.
+
+Limitari actuale:
+- Datele scenariului sunt sintetice.
+- Reparatiile sunt efectuate secvential.
+- Timpul de deplasare al echipelor nu este inclus.
+- Starile Trust sunt memorate temporar.
+- Datele Research si rezultatele ML nu sunt inca integrate.
+
+Urmatoarea etapa consta in integrarea cu departamentele Research, Machine Learning si Frontend.
+
+26. Phase II - Etapa 1: Trust Events
+
+TrustService inregistreaza in memorie rezultatul fiecarei verificari de telemetrie,
+inclusiv respingerile si detectarile de replay. Fiecare eveniment contine doar
+tower_id, timestamp (momentul verificarii pe server, in secunde Unix), accepted
+si reason. Jurnalul nu include chei, semnaturi, nonce-uri sau starea antenei.
+
+Jurnalul pastreaza maximum 1000 de evenimente si elimina cel mai vechi eveniment
+la depasirea limitei. Lock-ul existent protejeaza validarea, inregistrarea si
+citirea jurnalului. Metoda get_events() returneaza copii in ordinea inregistrarii.
+
+GET /api/trust/events returneaza {"events": [...]}. Datele sunt locale procesului
+si se pierd la repornire. Cererile respinse de FastAPI inainte de verificarea
+telemetriei nu ajung in jurnal.
+27. Frontend Integration Follow-ups
+
+Am adaugat originile locale http://localhost:8787 si http://127.0.0.1:8787
+in configuratia CORS. Originile existente sunt pastrate. Domeniul workers.dev
+ramane autorizat doar pentru originea deja configurata.
+
+Simulatorul scripts/simulate_telemetry.py citeste inventarul din GET /api/scenario
+si trimite prin HTTP cate un mesaj semnat pentru fiecare antena cu cheie
+configurata, folosind starea din scenariu si un nonce unic. Simulatorul retransmite
+un mesaj acceptat pentru a verifica detectarea replay si trimite separat mesaje
+pentru verificarea respingerii unei semnaturi invalide si a unui timestamp expirat.
+
+Configurati in AEGIS_TRUST_KEYS un obiect JSON care asociaza ID-urile antenelor
+cu aceleasi chei text folosite de server. AEGIS_API_URL este optional si are
+valoarea implicita http://127.0.0.1:8000.
+
+Comanda de executat din directorul backend:
+python -m scripts.simulate_telemetry
+
+Simulatorul afiseaza rezultatele verificarilor si returneaza codul 1 in caz de
+eroare de configurare, eroare HTTP sau rezultat neasteptat. Cheile nu sunt afisate.
+Mesajele acceptate actualizeaza starea Trust prin API, iar verificarile sunt
+inregistrate de server. Simulatorul nu scrie direct in scenariu sau in jurnal.
+
+GET /api/trust/events pastreaza campurile tower_id, timestamp (secunde Unix),
+accepted si reason.
+
+Testele automate verifica originile CORS si executa simulatorul prin
+httpx.MockTransport, fara un server extern.
+
+Suita completa a trecut in mediul virtual existent: 69 de teste. Starlette
+a emis un avertisment de deprecere pentru utilizarea httpx cu TestClient.
+
+28. Phase II - Scenario Validation
+
+Loaderul pastreaza validarile existente si verifica unicitatea
+identificatorilor din hazards. Fiecare tower_id din tower_risks trebuie sa
+existe in inventar si poate avea o singura evaluare, indiferent de event_code.
+Backendul gestioneaza un singur eveniment per scenariu.
+
+Shapely interpreteaza geometria fiecarui hazard si verifica daca aceasta
+contine date si este valida. Mesajele pentru erorile de geometrie si pentru
+duplicate includ identificatorul hazardului sau al antenei.
+
+Listele hazards si tower_risks pot fi goale. Valorile necunoscute raman null
+in flood_label, flood_probability si flood_depth. Structura JSON si
+contractul API sunt pastrate.
+
+Validarea geometriei este structurala si topologica. Ea nu verifica sistemul
+de coordonate sau corespondenta cu datele Research. Evaluarile ML nu sunt
+importate in aceasta etapa.
+
+29. Phase II - Recover Horizon
+
+simulate_recovery foloseste implicit maximul dintre 48 de ore si durata
+reparatiilor din ordinea primita. compare_strategies foloseste un orizont
+comun, calculat ca maximul dintre 48 de ore si durata tuturor reparatiilor
+posibile. Sunt incluse doar antenele neoperationale si accesibile.
+
+Un orizont explicit poate fi mai scurt de 48 de ore daca acopera reparatiile.
+Duratele sunt insumate cu fsum. O depasire in limita tolerantei relative
+de 1e-12 este tratata ca o coincidenta cu finalul orizontului.
+
+total_repair_time indica durata reparatiilor, iar simulation_horizon
+indica durata evaluarii. Populatia si serviciile inca deconectate dupa
+ultima reparatie acumuleaza pierderi pana la orizont. Daca nu se poate
+repara nicio antena, pierderile se acumuleaza pe intregul orizont.
+Pierderile serviciilor sunt calculate atat ca ore, cat si ponderat cu
+prioritatea fiecarui serviciu.
+
+Timeline pastreaza structura existenta si include un punct final fara
+reparatie atunci cand orizontul depaseste durata reparatiilor. Scenariul
+sintetic pastreaza 12000 si 7000 person-hours lost, deoarece populatia
+initial deconectata este complet reconectata la finalul reparatiilor.
+
+Reparatiile sunt secventiale, iar timpul de deplasare al echipelor nu
+este inclus. Impactul este calculat pana la orizontul simularii.
+
+30. Phase III.2 - Regional Data Service
+
+Datele sunt stocate in backend/data/regions/galati si
+backend/data/regions/grecia. Fiecare regiune are sapte straturi GeoJSON,
+manifest.json pentru metadate si KPI, provenance.json pentru integritate
+si directorul sources pentru intrarile JSON de reproducere. Manifestele ML
+originale sunt pastrate separat. Sursa flood_v2_metrics.json este identica
+in ambele arhive si este pastrata o singura data in galati/sources. Evidenta
+fiecarei regiuni identifica arhiva, membrul ZIP, regiunea de stocare,
+dimensiunea in octeti si hash-ul SHA-256 al originalului.
+
+Reproducerea importului din radacina repository-ului, cu mediul existent:
+
+cd backend
+.venv/bin/python -B -m scripts.import_regions ../../ml_exports/galati_export.zip ../../ml_exports/grecia_export.zip
+
+Scriptul citeste doar membrii declarati, valideaza ambele arhive pentru
+fisierele selectate si pregateste toate destinatiile inainte de scriere.
+GeoJSON-urile si sursele JSON sunt copiate octet cu octet. Reimportul cu
+aceleasi arhive nu scrie fisiere existente. La conflict, importul raporteaza
+fisierul diferit si se opreste. Publicarea este atomica per fisier. Daca o
+eroare de I/O intrerupe importul, dupa remediere acelasi apel completeaza
+fisierele lipsa. Modelele, scripturile ML si exporturile auxiliare nu sunt
+incluse.
+
+Serviciul services/regions.py este independent de FastAPI. list_regions()
+returneaza schema_version si lista celor doua regiuni.
+get_region_manifest(region) returneaza manifestul normalizat.
+list_region_layers(region) returneaza schema_version, region si layers,
+cu numarul de features, tipurile geometrice si starea validarii.
+get_region_layer(region, layer) returneaza octetii GeoJSON originali.
+validate_regional_data() verifica integritatea fisierelor, reconstruieste
+manifestele din surse si straturi si returneaza cataloagele pe regiuni.
+
+Regiunile si straturile sunt selectate printr-un registru explicit. Caile
+pornesc de la directorul backend. Rezolvarea unei cai in afara directorului
+regional este respinsa. UnknownRegionError si UnknownLayerError indica
+selectii necunoscute. RegionalDataUnavailableError indica o cale nesigura
+sau un fisier necitibil. RegionalDataValidationError semnaleaza probleme
+de structura, geometrie, integritate sau consistenta a manifestelor.
+
+Validarea verifica FeatureCollection, tipurile, pozitiile 2D finite,
+limitele WGS84 si geometria cu Shapely. Limitele indica compatibilitatea
+coordonatelor, fara sa demonstreze sistemul original. Opt poligoane din
+galati_flood_extent.geojson sunt exceptii cunoscute, cu ID-urile 6, 9, 15,
+32, 45, 125, 166 si 172. Originalele sunt pastrate. Catalogul publica
+invalid_geometry_count, empty_geometry_count si invalid_geometry_ids.
+Orice alta geometrie invalida sau goala produce o eroare de validare.
+
+KPI-urile de numarare provin din straturile importate. Metricile publicate
+sunt raportate de ML si au sursa, domeniu si protocol. Metricile spatiale
+Flood v2 etichetate doar pe regiune pastreaza domeniul regional. KPI-urile
+din manifestul original fara provenienta suficienta pentru contractul
+comun raman in sursa. Informatiile indisponibile sunt reprezentate prin
+null sau prin flag-uri false de disponibilitate.
+
+Celulele OpenCelliD si structurile OSM sunt entitati separate. Riscul si
+expunerea nu stabilesc statusul operational. Legaturile energetice indica
+proximitate estimata. Estimarile pop_1km_est nu sunt insumate. Lipsesc din
+export zonele disjuncte de populatie si asocierea explicita Cell-Mast.
+Lipsesc statusurile observate, duratele de reparatie, accesibilitatea
+verificata si serviciile critice. Datele regionale nu sunt transformate in
+scenarii sau antene Recover. In aceasta etapa nu sunt inregistrate rute API.
+
+Testele pot rula fara arhivele externe:
+
+.venv/bin/python -B -m pytest -p no:cacheprovider -q
+31. Phase III.3 - Regional API
+
+FastAPI expune contractul regional schema_version 1 prin patru rute GET:
+
+- /api/regions returneaza schema_version si regions. Fiecare regiune are
+  id, name, country_code, activation_code si aoi_code.
+- /api/regions/{region}/manifest returneaza manifestul normalizat, cu
+  schema_version, region, event_date, source_archive, source_manifest,
+  declared_active_flood_model, kpis, availability si metrics. Metricile ML
+  includ domeniul, evaluarea si provenienta.
+- /api/regions/{region}/layers returneaza schema_version, region si layers.
+  Fiecare strat are id, href, media_type, feature_count, geometry_types,
+  invalid_geometry_count, empty_geometry_count si invalid_geometry_ids.
+- /api/regions/{region}/layers/{layer} returneaza FeatureCollection cu
+  Content-Type application/geo+json. Corpul contine octetii originali,
+  inclusiv proprietatile, valorile null, ID-urile si geometriile.
+
+Regiunile sunt galati si grecia. Fiecare publica predicted_flood_zones,
+flood_extent, telecom_impact_zones, power_grid_scored, cascade_links,
+cell_points si physical_masts. Clientul poate folosi href din catalog.
+
+Erorile din serviciu sunt mapate la raspunsuri JSON cu un camp detail:
+
+- 404 "Region not found" pentru o regiune necunoscuta.
+- 404 "Layer not found" pentru un strat necunoscut al unei regiuni valide.
+- 503 "Regional data unavailable" daca un artefact devine necitibil sau
+  calea sa este nesigura in timpul unei cereri.
+- 500 "Regional data invalid" pentru o eroare de validare semnalata de
+  serviciu in timpul unei cereri, de exemplu la citirea unui manifest
+  cu JSON invalid sau la inspectarea geometriei pentru catalog.
+
+Cererile cu segmente suplimentare care nu se potrivesc rutelor primesc
+404 "Not Found" de la router. Raspunsurile de eroare nu includ cai locale,
+detalii de validare sau stack traces.
+
+Lifespan executa validate_regional_data() o singura data la pornirea
+fiecarui proces. O problema neasteptata de integritate, validare sau
+disponibilitate intrerupe pornirea intregului server. Uvicorn raporteaza
+cauza in logul serverului. In acest caz serverul nu accepta cereri HTTP.
+Cele opt geometrii cunoscute din galati/flood_extent sunt acceptate si
+semnalate in catalog. In timpul cererilor, catalogul inspecteaza doar
+straturile regiunii selectate, manifestul este parsat, iar descarcarea
+citeste direct octetii. Verificarea SHA-256 se face la pornire. Datele
+trebuie pastrate fixe pe durata rularii si validate din nou la repornire.
+
+Pornire din radacina repository-ului:
+
+cd backend
+.venv/bin/python -B -m uvicorn main:app --host 127.0.0.1 --port 8000
+
+Verificare din alt terminal:
+
+curl -fsS http://127.0.0.1:8000/api/regions
+curl -fsS http://127.0.0.1:8000/api/regions/grecia/manifest
+curl -fsS http://127.0.0.1:8000/api/regions/galati/layers
+curl -fsS -D - -o /tmp/galati_flood_extent.geojson http://127.0.0.1:8000/api/regions/galati/layers/flood_extent
+
+Rezumat pentru Frontend
+
+1. GET /api/regions intoarce catalogul. Exemplu de intrare din regions:
+   {"id":"galati","name":"Galați","country_code":"RO","activation_code":"EMSR758","aoi_code":"EMSR758_AOI03"}.
+2. GET /api/regions/grecia/manifest intoarce, printre altele,
+   {"event_date":null,"declared_active_flood_model":null}.
+   In manifestul galati, kpis.observed_flooded_cell_points este null.
+   Afisati null ca informatie indisponibila. Pastrati distinctia intre
+   null, false, 0 si o proprietate absenta. In cell_points, de exemplu,
+   Grecia are flooded_observed, inclusiv valori false, iar stratul Galati
+   nu are aceasta proprietate.
+3. GET /api/regions/galati/layers include pentru flood_extent
+   {"id":"flood_extent","feature_count":180,"invalid_geometry_count":8,"empty_geometry_count":0,"invalid_geometry_ids":["6","9","15","32","45","125","166","172"]}.
+   Folositi ID-urile din catalog pentru a semnala geometriile cunoscute.
+4. GET /api/regions/galati/layers/flood_extent intoarce HTTP 200 si
+   application/geo+json, cu type "FeatureCollection" si toate cele 180
+   de features, inclusiv cele opt geometrii semnalate.
+
+Frontendul foloseste politica CORS existenta. KPI-urile descriu exportul,
+iar metricile descriu evaluarile ML. API-ul regional nu furnizeaza
+inferenta live, statusuri operationale sau simulari Regional Recover.
+
+32. Phase III.5 - Regional Watch
+===============================
+
+Arhitectura si functii publice
+
+services/regional_watch.py reutilizeaza registrul, citirea si validarea
+geometriilor din services/regions.py. Incarca manifestul regional si
+straturile cell_points, physical_masts, power_grid_scored si cascade_links.
+Valideaza campurile folosite la normalizare si agregare. Clintele API
+primesc modele explicite din models.py.
+
+- get_regional_watch_summary(region) intoarce rezumatul regional.
+- list_regional_watch_assets(region, asset_type=None, risk_tier=None)
+  intoarce inventarul filtrat si ordonat.
+- get_regional_watch_asset(region, asset_id) cauta activul dupa ID si
+  intoarce None daca ID-ul lipseste din regiune.
+
+Validarea de integritate si provenienta la pornirea serverului ramane in
+services/regions.py. Cache-ul LRU local procesului pastreaza doua instantanee
+normalizate, uzual cate unul pe regiune, fara expirare pe baza de timp.
+La fiecare cerere valida, serviciul verifica metadatele celor cinci fisiere.
+Schimbarea caii rezolvate, inode-ului, dimensiunii, mtime sau ctime duce la
+o noua citire si validare a datelor folosite. Disparitia unui fisier dupa
+pornire produce 503 chiar daca exista un instantaneu in cache. Dupa
+restaurare, urmatoarea cerere poate construi un instantaneu nou. Erorile
+de incarcare nu intra in cache. Modificarile detectate in timpul
+incarcarii produc 503. La restart, cache-ul porneste gol.
+
+Inspectarea exporturilor
+
+- Punctele telecom au coordonate WGS84 in geometrie si coordonate duplicate
+  lat/lon in proprietati. Cele doua reprezentari coincid in exporturile
+  curente. Inventarul foloseste geometria. Feature.id lipseste in cele
+  patru straturi inspectate. ID-urile sursa sunt siruri in proprietati.
+- Celulele au site_id unic in fiecare regiune. Structurile OSM au osm_id
+  unic si site_id distinct, inclusiv etichete BTS in Galati. Prefixul
+  site_id al unei structuri poate diferi de structure_type, de exemplu
+  OSM_MAST_6935684287 are structure_type tower in Grecia.
+- Galati omite flooded_observed pentru toate activele telecom. Grecia are
+  valori booleene pentru toate activele. La celulele Galati, osm_height_m
+  este null, iar road_detour_ratio are 10 valori null. Aceste doua campuri
+  lipsesc din Grecia si sunt in afara contractului Watch.
+- power_grid_scored are id, power si flood_intersects_extent in ambele
+  regiuni. Grecia are 78 nume si 47 tensiuni null si nu are campurile de
+  coridor specifice exportului Galati. Campul voltage este sir in
+  ambele regiuni cand are valoare si poate lista mai multe tensiuni.
+- cascade_links descrie linii estimate pentru toate cele 45 de celule din
+  Galati si cele 83 de celule High/Critical din Grecia. In Grecia lipsesc
+  risk_score, nearest_line_dist_m si nearest_line_min_hand_m din acest
+  strat. Referintele site_id si nearest_line_id indica celule si linii
+  din exportul aceleiasi regiuni. Niciun strat inspectat nu furnizeaza o
+  asociere confirmata intre celule si structuri fizice.
+- Manifestul Galati declara evenimentul 2024-09-14 si gd_tuned_ensemble.
+  Manifestul Grecia are null in ambele campuri. Ambele manifeste indica
+  lipsa observatiilor de status operational si a accesibilitatii verificate.
+
+Contracte HTTP si JSON
+
+GET /api/regions/{region}/watch/summary intoarce schema_version (1), region
+(galati sau grecia), assets_by_type, power si provenance.
+assets_by_type are exact cheile cell si physical_mast. Fiecare are total,
+risk_tiers (Low, Medium, High, Critical, Unknown), high_or_critical,
+observed_flooded, observed_not_flooded, unknown_flood_exposure,
+estimated_road_access, failure_causes si unknown_operational_status.
+Accesul are cheile Passable, Degraded, Isolated, Unconnected si Unknown,
+grupate dupa primul cuvant din eticheta sursa. Etichetele lipsa, null
+sau nerecunoscute intra in Unknown. Cele trei contoare de expunere
+corespund valorilor true, false, respectiv absent sau null.
+failure_causes numara active distincte per eticheta raportata si este null
+cand lipsesc datele pentru intreaga categorie. Un activ poate contribui
+la mai multe etichete.
+power are total, by_type (line, substation, transformer),
+lines_flagged_as_intersecting_flood si estimated_cascade_links.
+Acesta din urma numara inregistrari in stratul de legaturi estimate.
+provenance are manifest_href, source_archive, source_manifest, event_date,
+declared_active_flood_model si layers. layers mapeaza cele patru chei
+de strat la URL-urile API. Data si modelul declarat pot fi null.
+
+GET /api/regions/{region}/watch/assets intoarce schema_version (1),
+region si assets (lista de obiecte activ). Filtrele optionale si sensibile
+la majuscule sunt asset_type=cell|physical_mast si
+risk_tier=Low|Medium|High|Critical|Unknown. Unknown include niveluri
+absente, null sau explicit Unknown. Filtrele se combina prin SI. Lipsa
+rezultatelor intoarce 200 si assets=[].
+
+GET /api/regions/{region}/watch/assets/{asset_id} intoarce direct un
+obiect activ, cu acelasi contract ca in lista:
+- Campuri obligatorii: asset_id, source_id, asset_type, latitude,
+  longitude, operational_status si provenance.
+- Campuri optionale: site_id, osm_id, radio, risk_score, risk_tier,
+  direct_flood_prob, power_cascade_risk, flooded_observed,
+  road_access_status, crew_isolated, dispatch_squad, tactical_action,
+  failure_causes si why. Identificatorii, etichetele si descrierile
+  sunt siruri. Cele doua liste contin siruri. flooded_observed si
+  crew_isolated sunt booleene. Scorul si cele doua valori de risc sunt
+  numere. Campurile optionale pot avea null explicit.
+- asset_id are forma region:asset_type:source_id. source_id pastreaza
+  site_id pentru celule si osm_id pentru structurile OSM. Campurile
+  site_id si osm_id pastreaza valorile exportate unde exista.
+- provenance contine source (OpenCelliD sau OSM), layer (cell_points sau
+  physical_masts) si layer_href (URL relativ catre GeoJSON-ul original).
+- Campurile sursa absente se omit din JSON. Valorile null, false, 0 si
+  listele goale se pastreaza. operational_status este intotdeauna prezent
+  cu null pentru exporturile curente.
+
+Unitati: latitude si longitude sunt grade zecimale WGS84. risk_score
+este scorul compozit original in puncte. direct_flood_prob este o
+probabilitate adimensionala in [0, 1]; power_cascade_risk este indicele
+adimensional de risc de cascada din export, in [0, 1]. Statisticile sunt
+numere de inregistrari sau active, dupa camp.
+
+Erori cu corp JSON {"detail":"..."}:
+- 404 Region not found pentru regiune necunoscuta.
+- 404 Asset not found pentru ID necunoscut in regiunea solicitata.
+- 422 Invalid asset_type filter sau Invalid risk_tier filter pentru o
+  valoare din afara listei, inclusiv sirul gol. Daca ambele sunt
+  invalide, asset_type este verificat primul.
+- 503 Regional data unavailable pentru artefact necesar indisponibil.
+- 500 Regional data invalid pentru date care incalca validarea Watch.
+
+Exemple curl
+
+curl -fsS http://127.0.0.1:8000/api/regions/galati/watch/summary
+curl -fsS http://127.0.0.1:8000/api/regions/grecia/watch/summary
+curl -fsS 'http://127.0.0.1:8000/api/regions/grecia/watch/assets?asset_type=physical_mast&risk_tier=Critical'
+curl -fsS http://127.0.0.1:8000/api/regions/galati/watch/assets/galati:physical_mast:9808947269
+curl -fsS http://127.0.0.1:8000/api/regions/grecia/watch/assets/grecia:cell:LTE_202_5_3055_1193988
+
+Frontend si limitari
+
+Afisati celulele OpenCelliD si structurile fizice OSM in grupuri
+distincte. Celulele OpenCelliD reprezinta centroizi de semnal, iar
+proximitatea nu stabileste asocierea cu o structura OSM.
+Folositi inventarul pentru ordinea inspectiilor: risk_score descrescator,
+scorurile absente sau null la final si asset_id in ordine lexicografica
+la egalitate. Ordinea nu este un plan optim de reparatii.
+Afisati false ca absenta observata a inundarii, null sau lipsa campului
+ca informatie necunoscuta. Folositi contoarele de expunere necunoscuta
+cand afisati valori zero in rezumat. Afisati separat statusul operational,
+riscul modelat si accesul estimat. dispatch_squad, tactical_action si
+why sunt continut din export, fara validare operationala in teren.
+Marcati legaturile energetice drept estimari, cu acoperirea exportului.
+Nu insumati estimarile de populatie din why sau pop_1km_est. Serviciul
+nu ruleaza inferenta ML, nu estimeaza populatia afectata si nu furnizeaza
+telemetrie, planuri de reparatii sau conexiuni energetice confirmate.
+
+
+33. Phase III.6.2 - Regional Recover Engine
+===========================================
+
+Structuri si functii publice
+
+- RegionalSnapshot si RegionalCell pastreaza ID-ul canonic Watch, pozitia,
+  cele trei semnale folosite, arhiva, manifestul sursa si data evenimentului.
+  load_regional_snapshot(region) citeste numai celulele OpenCelliD.
+  Coordonatele sunt centroizi exportati. Accesul, expunerea la inundatie
+  si riscul energetic sunt estimari din export.
+- build_regional_scenario(snapshot, profile, seed) produce SimulationTruth
+  cu amprenta intrarilor, parametri, originea grilei, SyntheticNode,
+  SyntheticZone si servicii sintetice optionale (SyntheticService).
+  Starea initiala, accesul efectiv, duratele, acoperirea si populatia
+  au provenienta sintetica. Starea operationala reala, acoperirea RF,
+  alimentarea confirmata si populatia afectata reala sunt necunoscute.
+- watch_signal_classes(snapshot) produce clasele folosite in potrivire
+  si estimare. PlanningView contine PlanningJob cu ID si durata estimata
+  sau None, plus starea initiala observabila si graful pentru B si C.
+  build_planning_view(truth, snapshot, strategy) proiecteaza vederea.
+  plan_recovery(view) ordoneaza lucrarile. Nu primeste SimulationTruth
+  sau duratele efective. A primeste numai ID-urile eligibile.
+- evaluate_regional_scenario(truth, snapshot, horizon_hours=None)
+  evalueaza un scenariu intern, inclusiv fixture-uri cu servicii.
+  compare_regional_recovery(snapshot, profile, seed, horizon_hours=None)
+  construieste o singura data scenariul si evalueaza toate strategiile.
+  Structurile sunt dataclasses inghetate, cu colectii imutabile.
+  Contractul rezultatului este intern. API-ul regional Recover va fi o
+  etapa separata.
+
+Parametri si grila
+
+- Grila este equirectangulara locala, in metri, centrata in media
+  coordonatelor canonice. Raza Pamantului folosita este 6371008,8 m.
+  Celulele patrate de 1000 m sunt semi-deschise, cu ID din indicii
+  intregi. Un centru este acoperit daca distanta plana pana la
+  celula OpenCelliD este de cel mult 2000 m.
+- Se pastreaza zonele cu cel putin un acoperitor in reteaua complet
+  functionala. Se aloca exact 50000 de persoane sintetice prin cat
+  si rest, cu restul distribuit dupa rang SHA-256. Populatia unei zone
+  se numara o singura data chiar daca mai multe noduri o acopera.
+  pop_1km_est este exclus. ID-urile colocate raman distincte.
+- Cotele sunt 30% din noduri defecte si 10% dintre defecte inaccesibile.
+  Pentru n candidati si procent p, cota este (n*p+50)//100, cu
+  jumatatile in sus. Rezulta 14 defecte si 1 blocat in Galati, respectiv
+  77 defecte si 8 blocate in Grecia. Selectia ia primele ID-uri dupa
+  rang hash folosind componente separate pentru defectare si acces.
+- Baza se extrage discret din {1,2,3} ore. Suplimentele de acces,
+  mediu si energie se extrag fiecare din {0,1,2} ore. Fiecare extragere
+  are o componenta distincta si foloseste valoarea SHA-256 modulo 3
+  ca indice pentru distributia discreta uniforma a presetului.
+  Durata efectiva este suma celor patru componente.
+- Resursele presetului sunt o echipa secventiala, fara deplasare si
+  fara servicii critice. Seed-ul implicit demonstrativ este 42.
+  Toti parametrii sunt ipoteze experimentale.
+
+Profiluri si reproductibilitate
+
+independent-v1 aloca duratele fara semnalele Watch.
+watch_correlated-v1 porneste de la exact aceleasi defectari, acces,
+zone, populatie si durate extrase. Pentru fiecare supliment, in ordinea
+acces, mediu, energie, grupeaza lucrarile eligibile cu semnal valid dupa
+suma celorlalte trei componente. In fiecare grupa alege prin hash
+50% dintre lucrari, cu aceeasi rotunjire a cotei. Sorteaza valorile
+suplimentului selectat in ordine crescatoare si le atribuie lucrarilor
+selectate in ordine crescatoare a clasei semnalului. Egalitatile de
+clasa se rezolva printr-un rang hash separat, apoi prin ID. Valorile
+ramase si lucrarile fara semnal valid pastreaza suplimentul acelui pas.
+Fiecare pas este o permutare a suplimentului in grupe cu rest constant,
+deci pastreaza exact atat multimea cu multiplicitate a fiecarui
+supliment, cat si pe cea a duratelor totale pentru acelasi seed.
+Baza, defectarile si restrictiile de acces raman identice intre profiluri.
+
+Clasele de acces sunt Passable/Degraded/Isolated, in aceasta ordine.
+Unconnected si valorile absente sau necunoscute nu au clasa. Pentru
+mediu si energie se sorteaza separat toate celulele regiunii cu valori
+prezente dupa (valoare, asset_id). Clasa este 3*indice//numar_prezente,
+cu indice de la zero. risk_score, risk_tier, flooded_observed si
+crew_isolated nu decid starea operationala sau accesul efectiv.
+
+Extragerea depinde de versiunea builderului, seed, regiune, componenta
+si ID. SHA-256 functioneaza peste JSON canonic UTF-8. scenario_id
+include versiunea, profilul, seed-ul, parametrii si amprenta continutului
+relevant normalizat (regiune, arhiva, manifest sursa, data, ID-uri,
+coordonate si semnalele Watch). Ordinea de livrare a celulelor nu schimba
+rezultatul. Seed-ul si datele sunt suficiente impreuna cu versiunea
+implementarii pentru a reproduce scenariul.
+
+Planificare si evaluare
+
+A sorteaza asset_id crescator. B si C maximizeaza lexicografic
+(P/d, S/d, P, S), apoi aleg ID-ul minim. P este populatia zonelor inca
+deconectate care s-ar reconecta dupa lucrare, iar S este suma prioritatilor
+serviciilor din aceleasi zone. Dupa fiecare alegere, zonele restaurate
+sunt scoase din calculul beneficiului marginal. La d=0 beneficiul
+pozitiv are prioritate infinita, iar beneficiul zero punctaj zero.
+
+B foloseste 2 h baza + 1 h pentru fiecare supliment = 5 h.
+Pentru fiecare semnal, C inlocuieste media marginala a suplimentului
+cu tabelul fix {0:0,5 h, 1:1 h, 2:1,5 h}. Tabelul este media ponderata
+in mod egal intre media marginala de 1 h si ancorele sintetice
+{0,1,2} h ale celor trei clase. Semnalul absent pastreaza 1 h
+pentru componenta lui. Aceeasi regula C este aplicata in ambele
+profiluri, fara ajustare la duratele sau scorurile experimentului.
+Tabelul este o euristica de efort, nu o estimare calibrata pe teren.
+
+Se valideaza ca fiecare ordine este o permutare a lucrarilor eligibile.
+simulate_recovery primeste aceleasi date efective, servicii si orizont
+pentru toate cele trei ordine. Orizontul implicit este max(48 h,
+suma duratelor eligibile). Un orizont explicit insuficient este respins
+cu toleranta numerica de 1e-12 fata de suma. Persoanele, serviciile si
+prioritatea pierdute se integreaza intre evenimente si pana la orizont.
+simulated_asset_hours_unavailable este suma timpilor de finalizare
+pentru defectele reparate si cate un orizont intreg pentru fiecare
+defect ramas. Diferentele sunt referinta minus strategie, cu semn.
+Procentul este indisponibil daca referinta este zero.
+
+Experiment fix cu toate seed-urile 0-9 si 42
+
+A = Conventional, B = Network-optimized, C = Space-enabled.
+P = persoane-ore pierdute. N = ore-nod de indisponibilitate.
+Coloanele fiecarei linii: seed P_A P_B P_C N_A N_B N_C.
+galati independent-v1
+0 184977 86977 87965 519 527 531
+1 203130 91363 92349 579 569 571
+2 147040 83737 83737 419 437 437
+3 387884 286104 290314 587 589 587
+4 222658 163385 164378 492 529 533
+5 203309 122939 122960 544 563 563
+6 142306 104753 103039 580 591 584
+7 140057 57117 58356 515 516 514
+8 313201 151275 154962 523 526 528
+9 174359 105705 120490 548 574 580
+42 114031 56141 56638 580 589 588
+galati watch_correlated-v1
+0 189411 79092 79833 535 513 516
+1 203374 98013 97520 575 571 570
+2 147040 83737 83737 419 437 437
+3 392567 293250 300908 585 606 608
+4 238912 163385 164378 516 537 541
+5 206512 119490 119514 549 561 561
+6 140085 105740 103533 575 596 587
+7 141781 55145 54910 521 511 507
+8 334634 175172 170230 548 552 549
+9 154167 98555 108659 520 548 551
+42 116739 62296 63778 585 603 603
+grecia independent-v1
+0 521032 58234 58234 14933 14830 14830
+1 176634 18134 18134 14923 14977 14977
+2 661045 338351 338958 13704 13692 13691
+3 382936 215534 215294 14497 14360 14358
+4 287593 27410 37736 15096 15105 15111
+5 404177 131792 133360 13784 14155 14160
+6 433096 78381 78381 14449 14449 14449
+7 284865 46041 46041 15259 15290 15290
+8 848678 111183 111183 14743 14766 14766
+9 366732 17295 18375 14884 14820 14928
+42 461550 62230 65602 14032 14097 14099
+grecia watch_correlated-v1
+0 515854 59674 59674 14754 14719 14719
+1 178074 15612 15612 14980 14930 14930
+2 644574 337268 336314 13516 13545 13537
+3 380053 213252 212652 14338 14123 14118
+4 294917 34133 36414 15398 15374 15375
+5 395763 132629 133357 13935 14406 14406
+6 430093 92325 92325 14375 14477 14477
+7 295923 47003 47003 15451 15434 15434
+8 823317 105537 105537 14543 14533 14533
+9 364572 14772 16572 14858 14762 14898
+42 468522 65233 68605 14087 14247 14249
+
+Statistici pereche complete
+
+Coloanele pentru fiecare strategie/referinta: media, mediana, minimul
+si maximul diferentei absolute; apoi aceleasi patru statistici pentru
+procentul fata de referinta; apoi castiguri, egalitati, pierderi si
+numarul de cazuri cu procent definit. Pozitiv inseamna pierderi reduse.
+galati independent-v1 P
+B/A 83950.55 80370.00 37553.00 161926.00 42.81 43.05 26.24 59.22 11 0 0 11
+C/A 81614.91 80349.00 39267.00 158239.00 41.69 43.05 25.15 58.33 11 0 0 11
+C/B -2335.64 -988.00 -14785.00 1714.00 -2.01 -1.08 -13.99 1.64 1 1 9 11
+galati independent-v1 N
+B/A -11.27 -9.00 -37.00 10.00 -2.22 -1.55 -7.52 1.73 1 0 10 11
+C/A -11.82 -8.00 -41.00 8.00 -2.34 -1.38 -8.33 1.38 2 1 8 11
+C/B -0.55 0.00 -6.00 7.00 -0.11 0.00 -1.05 1.18 4 2 5 11
+galati watch_correlated-v1 P
+B/A 84667.91 86636.00 34345.00 159462.00 42.56 43.05 24.52 61.11 11 0 0 11
+C/A 83474.73 86871.00 36552.00 164404.00 41.91 43.05 23.35 61.27 11 0 0 11
+C/B -1193.18 -24.00 -10104.00 4942.00 -1.00 -0.02 -10.25 2.82 4 1 6 11
+galati watch_correlated-v1 N
+B/A -9.73 -18.00 -28.00 22.00 -1.84 -3.08 -5.38 4.11 3 0 8 11
+C/A -9.27 -12.00 -31.00 19.00 -1.77 -2.19 -5.96 3.55 3 0 8 11
+C/B 0.45 0.00 -4.00 9.00 0.07 0.00 -0.74 1.51 4 3 4 11
+grecia independent-v1 P
+B/A 338523.00 322694.00 158500.00 737495.00 78.49 86.52 43.72 95.28 11 0 0 11
+C/A 337003.64 322087.00 158500.00 737495.00 78.03 85.79 43.78 94.99 11 0 0 11
+C/B -1519.36 0.00 -10326.00 240.00 -4.60 0.00 -37.67 0.11 1 5 5 11
+grecia independent-v1 N
+B/A -21.55 -9.00 -371.00 137.00 -0.16 -0.06 -2.69 0.95 4 1 6 11
+C/A -32.27 -23.00 -376.00 139.00 -0.23 -0.16 -2.73 0.96 3 1 7 11
+C/B -10.73 0.00 -108.00 2.00 -0.07 0.00 -0.73 0.01 2 5 4 11
+grecia watch_correlated-v1 P
+B/A 334020.36 307306.00 162462.00 717780.00 78.00 86.08 43.89 95.95 11 0 0 11
+C/A 333417.91 308260.00 162462.00 717780.00 77.83 85.36 44.05 95.45 11 0 0 11
+C/B -602.45 0.00 -3372.00 954.00 -2.18 0.00 -12.19 0.28 2 5 4 11
+grecia watch_correlated-v1 N
+B/A -28.64 17.00 -471.00 215.00 -0.22 0.11 -3.38 1.50 7 0 4 11
+C/A -40.09 10.00 -471.00 220.00 -0.29 0.07 -3.38 1.53 6 0 5 11
+C/B -11.45 0.00 -136.00 8.00 -0.08 0.00 -0.92 0.06 2 6 3 11
+toate toate P
+B/A 210290.45 160694.00 34345.00 737495.00 60.46 54.00 24.52 95.95 44 0 0 44
+C/A 208877.80 160481.00 36552.00 737495.00 59.86 53.49 23.35 95.45 44 0 0 44
+C/B -1412.66 -260.50 -14785.00 4942.00 -2.45 -0.10 -37.67 2.82 8 12 24 44
+toate toate N
+B/A -17.80 -9.00 -471.00 215.00 -1.11 -0.35 -7.52 4.11 15 1 28 44
+C/A -23.36 -12.00 -471.00 220.00 -1.16 -0.28 -8.33 3.55 14 2 28 44
+C/B -5.57 0.00 -136.00 9.00 -0.05 0.00 -1.05 1.51 12 16 16 44
+
+Limitari
+
+Rezultatele descriu noduri logice si cerere sintetica. Celulele
+OpenCelliD nu sunt catarge si nu au legaturi Cell-Mast in acest model.
+Grila nominala nu modeleaza propagarea RF, capacitatea, operatorii,
+backhaul-ul sau dependenta fizica a celulelor colocate. O echipa
+secventiala nu modeleaza trasee, tentative esuate sau acces dinamic.
+Corelarea partiala pe rang este impusa experimental si poate fi slaba
+in grupele mici. Semnalele pot schimba ordinea in ambele sensuri.
+Rezultatele nu demonstreaza superioritatea operationala a unei strategii.
+
+
+34. Phase III.6.3 - Regional Recover API
+=======================================
+
+Endpoint si request
+
+POST /api/regions/{region}/recover/compare cu Content-Type: application/json.
+Regiuni: galati, grecia. Corpul este un obiect JSON obligatoriu; {} foloseste
+toate valorile implicite. Contractul OpenAPI este disponibil la /openapi.json.
+
+- seed: intreg JSON de la 0 la 4294967295 inclusiv, implicit 42.
+  Fractiile, valorile zecimale (inclusiv 42.0), sirurile si booleenii
+  sunt respinsi.
+- profile: sirul independent-v1 sau watch_correlated-v1. Implicit pentru
+  API: watch_correlated-v1.
+- simulation_horizon: numar finit strict pozitiv, in ore, sau null (implicit).
+  Orizontul automat este max(48 h, suma duratelor eligibile). Un orizont
+  explicit trebuie sa acopere toate reparatiile eligibile, cu toleranta
+  relativa de 1e-12 a motorului.
+- Campurile suplimentare sunt respinse. Populatia, acoperirea, defectarile
+  si echipele sunt controlate de presetul regional.
+
+Contractul raspunsului 200
+
+- schema_version: intreg constant 1. region, scenario_id si profile: siruri.
+  seed: intreg. simulation_horizon: numar in ore, orizontul efectiv comun.
+  scenario_id identifica scenariul si ramane acelasi la schimbarea
+  exclusiva a orizontului.
+- parameters: grid_size_m (1000 m), coverage_radius_m (2000 m), population
+  (50000 persoane sintetice), failure_percent (30% dintre noduri),
+  inaccessible_percent (10% dintre defecte), rank_match_percent (50%),
+  crew_count (1): intregi. base_hours ([1,2,3]) si supplement_hours
+  ([0,1,2]): liste de intregi in ore. travel_model: sirul "none".
+- initial_statistics: total_nodes, operational_nodes, failed_nodes,
+  inaccessible_nodes (noduri defecte cu acces blocat), repairable_nodes,
+  covered_zones (zone acoperite de reteaua complet functionala),
+  initial_disconnected (persoane) si critical_services (0): intregi.
+- strategies: obiect cu cheile conventional, network_optimized si
+  space_enabled. Rezultatul fiecarei strategii contine:
+  - repair_order: lista de ID-uri canonice ale nodurilor reparate.
+  - initial_disconnected, final_disconnected, total_reconnected:
+    intregi, persoane. initial_disconnected_services,
+    final_disconnected_services si total_reconnected_services:
+    intregi, servicii.
+  - total_repair_time, simulation_horizon: numere in ore.
+  - person_hours_lost: numar, persoane-ore. service_hours_lost: numar,
+    servicii-ore. weighted_service_hours_lost: numar, suma prioritati-ore.
+    Aceste metrici integreaza pierderile pana la orizont, inclusiv dupa
+    ultima reparatie cand mai raman zone deconectate.
+  - simulated_asset_hours_unavailable: numar, ore-nod. Suma timpilor de
+    finalizare pentru nodurile reparate si a orizontului complet pentru
+    fiecare nod defect ramas.
+  - timeline: lista in ordine cronologica. Fiecare punct contine time
+    (numar, ore de la start), asset_id (sir sau null la start si la
+    orizont daca exista interval dupa ultima reparatie), disconnected,
+    reconnected (intregi, persoane), disconnected_services,
+    reconnected_services (intregi, servicii). Deconectarile sunt starea
+    ramasa, reconectarile sunt incrementul la eveniment.
+- deltas_vs_conventional: obiect cu cheile network_optimized si
+  space_enabled. Fiecare contine person_hours_lost, service_hours_lost,
+  weighted_service_hours_lost si simulated_asset_hours_unavailable.
+  Pentru fiecare metrica, saved este referinta conventional minus
+  strategia, in unitatea metricii. improvement_percent este procentul
+  fata de referinta sau null daca referinta este zero. Valorile
+  negative indica pierderi mai mari fata de conventional.
+- provenance: synthetic_simulation este true. Coordonatele provin din
+  exporturi regionale (coordinates: "regional_exports"). Semnalele de
+  risc provin din ML (risk_signals: "ml", direct_flood_prob si
+  power_cascade_risk). Planificarea foloseste si estimarea de acces Watch.
+  nodes: "simulated_logical_network". population, coverage, failures,
+  repair_durations si effective_access_constraints: "synthetic".
+  crew_model: "single_sequential_crew". travel: "not_modeled".
+  critical_services: "not_included". builder_version, input_fingerprint,
+  manifest_href, source_archive si source_manifest sunt siruri.
+  event_date este sir sau null. availability este obiectul original
+  de indicatori booleani din manifest. El descrie disponibilitatea
+  datelor operationale, independent de disponibilitatea simularii.
+- limitations: lista de siruri cu ipotezele si limitarile simularii.
+
+Profiluri si interpretare
+
+independent-v1 genereaza duratele efective independent de semnalele Watch.
+watch_correlated-v1 foloseste aceleasi defectari, acces, zone, populatie
+si distributii de durate pentru acelasi seed. Realoca partial suplimentele
+de durata ale lucrarilor eligibile dupa rangul semnalelor Watch, cu
+pastrarea distributiei totale. In ambele profiluri, Conventional ordoneaza
+dupa ID, Network-optimized foloseste beneficiul marginal si durata medie,
+iar Space-enabled foloseste aceeasi prioritizare cu estimari de durata
+informate de Watch. Toate strategiile pornesc din acelasi scenariu si
+executa acelasi set de lucrari eligibile sub acelasi orizont.
+
+Un request ruleaza o singura comparatie. Rezultatele descriu o retea
+logica cu grila nominala si populatie sintetica. Modelul exclude legaturile
+Cell-Mast, propagarea RF, capacitatea, operatorii, backhaul-ul, deplasarea,
+tentativele esuate, accesul dinamic si serviciile critice. Corelarea
+este experimentala. Metricile masoara rezultate diferite si pot ordona
+strategiile diferit. Rezultatele nu demonstreaza superioritate operationala.
+
+Erori
+
+- 404: {"detail":"Region not found"}.
+- 422 pentru validarea FastAPI: {"detail":[{"type":"int_type",
+  "loc":["body","seed"],"msg":"Input should be a valid integer","input":1.5}]}.
+  Erorile pot include si ctx. NaN si infinit din input sunt reprezentate
+  ca siruri in detaliul erorii, pentru ca raspunsul sa ramana JSON valid.
+- 422 pentru un orizont insuficient:
+  {"detail":"Insufficient simulation horizon"}.
+- 503: {"detail":"Regional data unavailable"} pentru artefact indisponibil.
+- 500: {"detail":"Regional data invalid"} pentru date regionale invalide
+  sau {"detail":"Internal recovery error"} pentru erori neasteptate.
+  Orizonturile finite extreme pot depasi domeniul numeric al metricilor
+  motorului si pot produce eroare interna.
+
+Exemple de integrare
+
+curl -sS http://localhost:8000/api/regions/galati/recover/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"seed":42,"profile":"watch_correlated-v1","simulation_horizon":null}'
+
+curl -sS http://localhost:8000/api/regions/grecia/recover/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"seed":42,"profile":"independent-v1","simulation_horizon":null}'
+
+Frontend: trimite POST cu JSON si verifica statusul HTTP. Pentru 422,
+afiseaza mesajele pentru fiecare element detail daca este lista si
+mesajul direct daca detail este sir. La 200, afiseaza toate cele trei
+strategii in coloane cu unitatile metricilor. Marcheaza clar
+"Simulare sintetica" folosind provenance.synthetic_simulation si prezinta
+availability separat ca disponibilitate a datelor operationale.
+Foloseste punctele timeline in ordinea primita si pastreaza punctul
+final fara asset_id cand este prezent. Afiseaza semnul diferentelor
+si marcheaza null ca procent indisponibil. Pentru a reproduce o cerere,
+pastreaza regiunea, profilul, seed-ul si orizontul solicitat.
+
+Verificare seed 42 si timpi locali
+
+Ordinea valorilor este Conventional, Network-optimized, Space-enabled.
+Durata este mediana a cinci executii locale cu datele incarcate initial.
+Motorul include generarea scenariului. Handlerul include citirea datelor
+regionale cu cache Watch incalzit, validarea raspunsului si serializarea
+JSON, fara transport HTTP.
+
+Regiune profil orizont_h persoane-ore ore-nod motor_ms handler_ms
+galati independent-v1      73  114031/56141/56638  580/589/588  3.37  4.37
+galati watch_correlated-v1 73  116739/62296/63778  585/603/603  3.61  4.64
+grecia independent-v1      325 461550/62230/65602  14032/14097/14099 23.52 26.67
+grecia watch_correlated-v1 325 468522/65233/68605  14087/14247/14249 24.43 27.84
+
+35. Phase III.7.2 - Deployment Preparation
+
+Dependinte si instalare
+
+Foloseste Python 3.12. requirements.txt fixeaza dependintele directe de
+runtime: FastAPI 0.165.0, Uvicorn 0.54.0, Pydantic 2.14.4 si Shapely 2.2.0.
+requirements-dev.txt include requirements.txt si adauga pytest 9.2.0 si
+httpx 0.29.0. httpx ramane necesar pentru simulatorul Trust. Avertismentul
+Starlette despre folosirea httpx cu TestClient este cunoscut.
+NumPy poate fi instalat tranzitiv de Shapely. pandas, networkx si geopandas
+nu sunt necesare. Dependintele tranzitive si digestul imaginii de baza
+nu sunt fixate complet. Instalarea poate rezolva alte versiuni tranzitive
+si nu este complet reproductibila.
+
+Hosting Python, din directorul backend/:
+
+    python -m pip install --no-cache-dir -r requirements.txt
+    python -m pip check
+    AEGIS_ENV=production python -m uvicorn main:app --host 0.0.0.0 --port "${PORT:-8000}" --workers 1
+
+Instalare de verificare intr-un mediu separat, din backend/:
+
+    director_test=$(mktemp -d)
+    python3.12 -m venv "$director_test/venv"
+    "$director_test/venv/bin/python" -m pip install -r requirements-dev.txt
+    "$director_test/venv/bin/python" -m pip check
+    env -u AEGIS_ENV -u AEGIS_TRUST_KEYS -u AEGIS_TRUST_ACCESS_TOKEN \
+        "$director_test/venv/bin/python" -B -m pytest -p no:cacheprovider -q
+
+Configuratie si Trust
+
+PORT este portul furnizat de platforma. Comanda de start foloseste 8000
+cand PORT lipseste sau este gol. AEGIS_ENV accepta development si production,
+iar implicit este development. Orice alta valoare opreste pornirea.
+AEGIS_TRUST_KEYS este un obiect JSON optional, cu ID-uri text nevide si
+chei text nevide. Configuratia implicita este {}. Valorile invalide opresc
+pornirea cu un mesaj generic care identifica variabila. Injecteaza secretele
+folosind configuratia securizata a platformei de hosting.
+
+In development, rutele Trust raman accesibile conform contractului existent.
+In production, toate rutele /api/trust/* necesita Authorization: Bearer cu
+valoarea AEGIS_TRUST_ACCESS_TOKEN. Tokenul se compara in timp constant.
+Cand tokenul lipseste sau este gol, Watch si Recover functioneaza, iar
+rutele Trust refuza accesul. Refuzul returneaza 401 cu detail Unauthorized
+si WWW-Authenticate: Bearer. Telemetria autorizata trece in continuare prin
+HMAC-SHA256 si verificarile existente de timestamp si nonce. Un mesaj de
+telemetrie valid ca schema, dar respins de Trust, pastreaza raspunsul HTTP 200
+cu accepted=false si reason. AEGIS_API_URL ramane configuratia optionala a
+simulatorului. Foloseste simulatorul existent cu un backend development.
+
+Foloseste o instanta si un worker. Starea Trust, nonce-urile si jurnalul
+se afla in memoria procesului si se pierd la restart. Continuitatea intre
+restarturi sau replici ar necesita persistenta atomica. Pastreaza tokenul
+si cheile in afara codului, frontendului, imaginii, documentatiei interactive
+si logurilor. Foloseste HTTPS la ingress. Un proxy care injecteaza tokenul
+pentru orice utilizator lasa rutele accesibile acelui public. Pentru Trust
+prin Cloudflare Worker, autentifica si autorizeaza utilizatorul in Worker
+inainte de a adauga tokenul secret la cererea catre backend.
+
+Limite HTTP, Telemetry si Recover
+
+Aplicatia masoara corpul HTTP in flux, inainte de parsarea JSON, cu limita
+inclusiva de 16384 octeti. Un corp mai mare primeste 413 si raspuns JSON.
+Limita foloseste octetii livrati prin ASGI inclusiv in absenta unui
+Content-Length sau cand lungimea declarata difera de cea livrata. La nivel
+HTTP, serverul si ingress-ul aplica separat regulile de framing si trebuie
+sa respinga antetele ambigue. Ingress-ul trebuie sa limiteze si timpul de
+citire a cererii, conexiunile si traficul simultan.
+
+tower_id, nonce si signature accepta maximum 128 de caractere fiecare.
+Limita acopera ID-urile presetului, nonce-ul UUID hex de 32 de caractere
+din simulator si HMAC-SHA256 hex de 64 de caractere. Simulatorul trimite
+si valoarea text invalid pentru proba de semnatura negativa. Campul
+signature ramane text, cu formatul valid verificat de motorul HMAC.
+Serializarea canonica a mesajului ramane aceeasi.
+
+Pentru Regional Recover, simulation_horizon explicit accepta valori finite
+strict pozitive de cel mult 720 ore. Valorile peste plafon ori sub durata
+necesara returneaza 422. null sau campul omis selecteaza orizontul automat.
+Limita acopera toate seed-urile si ambele profiluri ale presetului curent.
+Cota este round-half-up, calculata ca (n * procent + 50) // 100. Pentru
+Galati, 45 celule dau 14 defecte si 1 defect inaccesibil. Pentru Grecia,
+255 celule dau 77 defecte si 8 defecte inaccesibile. Un nod eligibil
+necesita cel mult 3 ore de baza plus trei suplimente de cel mult 2 ore,
+deci 9 ore. Profilul corelat permuta suplimentele existente in aceleasi
+intervale. Durata eligibila totala este cel mult 13 * 9 = 117 ore pentru
+Galati si 69 * 9 = 621 ore pentru Grecia. Orizontul automat este maximul
+dintre 48 si durata eligibila, deci este acoperit si el de plafon.
+
+Docker
+
+Din directorul backend/, foloseste acest director drept context:
+
+    docker build -t aegis-backend:iii-7-2 .
+    docker run --rm --detach --name aegis-backend-smoke \
+        -p 127.0.0.1:8000:8000 --env PORT=8000 aegis-backend:iii-7-2
+    docker exec aegis-backend-smoke id -u
+    docker image inspect aegis-backend:iii-7-2 --format '{{.Size}}'
+    docker stats --no-stream aegis-backend-smoke
+    curl -fsS http://127.0.0.1:8000/api/health
+    docker stop aegis-backend-smoke
+
+UID-ul asteptat este 10001. Imaginea porneste in production. Pentru o
+verificare Trust autorizata, exporta secrete temporare in shell printr-un
+mecanism local securizat si paseaza-le doar la rulare:
+
+    docker run --rm --detach --name aegis-backend-smoke \
+        -p 127.0.0.1:8000:8000 --env PORT=8000 \
+        --env AEGIS_TRUST_KEYS --env AEGIS_TRUST_ACCESS_TOKEN aegis-backend:iii-7-2
+    curl -fsS -H "Authorization: Bearer $AEGIS_TRUST_ACCESS_TOKEN" \
+        http://127.0.0.1:8000/api/trust/events
+    docker stop aegis-backend-smoke
+
+Imaginea include intregul data/, inclusiv sursa Flood v2 comuna ambelor
+regiuni. Pastreaza datele read-only pe durata unui deployment. Verifica
+GET /api/health ca health check. Lifespan-ul valideaza artefactele inainte
+ca serverul sa serveasca trafic.
+
+Smoke tests si limite initiale la ingress
+
+Cu serverul pornit local sau in container:
+
+    baza=http://127.0.0.1:8000
+    curl -fsS "$baza/api/health"
+    curl -fsS "$baza/api/regions"
+    for regiune in galati grecia; do
+        url="$baza/api/regions/$regiune"
+        curl -fsS "$url/manifest"
+        curl -fsS -o /dev/null -w '%{http_code} %{content_type}\n' "$url/layers/flood_extent"
+        curl -fsS "$url/watch/summary"
+        curl -fsS -H 'Content-Type: application/json' -d '{}' "$url/recover/compare"
+    done
+    curl -sS -o /dev/null -w '%{http_code}\n' "$baza/api/trust/events"
+
+Asteapta 200 la health, regiuni, manifest, strat, Watch si Recover, plus
+application/geo+json la strat. Asteapta 401 la Trust in production fara
+autorizare. Testeaza si accesul cu un token temporar si ingestia cu un
+mesaj semnat corect. Opreste procesul sau containerul la final.
+
+Politica initiala propusa pentru ingress: 30 POST Regional Recover/minut
+per client, 60 POST Trust/minut per client, 120 cereri/minut per client
+in total, 4 cereri simultane per client si 16 simultane per instanta.
+Acestea sunt valori de pornire, fara masuratori dintr-un load test. Alege
+identitatea clientului la marginea de incredere si ajusteaza limitele in
+staging. Aplica aceleasi limite la accesul direct la origin sau restrictioneaza
+origin-ul astfel incat numai ingress-ul autorizat sa-l poata apela.
+Aplicatia implementeaza limita corpului. Rate limiting-ul si limitele
+de concurenta necesita configurare activa la hosting sau ingress.
+
+Frontend
+
+Pastreaza cele 18 rute si metodele existente. Obtine ID-ul regiunii din
+GET /api/regions, foloseste manifestul si catalogul de straturi si trateaza
+GeoJSON ca application/geo+json. Foloseste rezumatul si inventarul Watch pe
+regiunea selectata. Pentru Recover, trimite POST cu application/json.
+Foloseste null pentru calcul automat si limiteaza orizontul explicit la
+720 ore. Marcheaza simularile ca sintetice. Gestioneaza detail ca sir sau
+lista, codurile 401, 404, 413, 422, 500 si 503, precum si raspunsurile proxy
+non-JSON. Configureaza deadline-uri la proxy si browser si evita retry-ul
+automat pentru POST. La acces cross-origin, permite numai originea
+configurata in CORS. CORS controleaza accesul browserului la raspunsuri
+cross-origin. Autorizarea Trust se aplica separat.

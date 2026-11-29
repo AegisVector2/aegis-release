@@ -1,0 +1,291 @@
+{
+  "type": "FeatureCollection",
+  "name": "galati_physical_masts",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.799991,
+          45.496765
+        ]
+      },
+      "properties": {
+        "asset_category": "Physical Mast",
+        "location_precision": "Surveyed OSM Structure (Google Earth verifiable)",
+        "osm_id": "9808947269",
+        "site_id": "OSM_MAST_9808947269",
+        "structure_type": "mast",
+        "operator": "Unknown",
+        "radio": "Physical Mast",
+        "lon": 27.799991,
+        "lat": 45.496765,
+        "direct_flood_prob": 0.172,
+        "power_cascade_risk": 0.5795,
+        "nearest_power_dist_m": 2572.9,
+        "nearest_line_id": "196723099",
+        "nearest_line_min_hand_m": -5.0,
+        "road_access_status": "Passable (Dry Route Available)",
+        "crew_isolated": false,
+        "resilience_modifier": -0.03,
+        "resilience_notes": "Surveyed OSM mast structure (-3 pts)",
+        "pop_1km_est": 0.0,
+        "dist_to_flood_m": 3730.8,
+        "risk_score": 23.3,
+        "risk_tier": "Low",
+        "dispatch_squad": "Monitor",
+        "tactical_action": "Remote telemetry monitoring; pre-stage portable battery/generator on regional standby",
+        "failure_causes": [
+          "Upstream Power Grid Flood Risk"
+        ],
+        "why": [
+          "1 km local relief = 37.2 m (high-relief hilly terrain; reduces flood risk, SHAP -1.88)",
+          "10-day cumulative rainfall = 11.1 mm (limited 10-day rainfall; reduces flood risk, SHAP -0.68)",
+          "Broad topographic position (2 km) = 8.7 m (sits above surrounding 2 km terrain; reduces flood risk, SHAP -0.39)",
+          "Corridor-sampled power line (#196723099, 2.57 km away): min corridor HAND=-5.0 m, max corridor flood prob=86%; nearest substation 12.15 km away (prob 11%) -> Power Cascade Risk 58%",
+          "Road access: Passable (Dry Route Available) (penalty +0 pts) | Resilience: Surveyed OSM mast structure (-3 pts)",
+          "Estimated population within 1 km: 0 residents (radio=Physical Mast)"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.78122,
+          45.570489
+        ]
+      },
+      "properties": {
+        "asset_category": "Physical Mast",
+        "location_precision": "Surveyed OSM Structure (Google Earth verifiable)",
+        "osm_id": "9847375712",
+        "site_id": "OSM_MAST_9847375712",
+        "structure_type": "mast",
+        "operator": "Unknown",
+        "radio": "Physical Mast",
+        "lon": 27.78122,
+        "lat": 45.570489,
+        "direct_flood_prob": 0.1568,
+        "power_cascade_risk": 0.6409,
+        "nearest_power_dist_m": 3676.7,
+        "nearest_line_id": "206163927",
+        "nearest_line_min_hand_m": -5.0,
+        "road_access_status": "Passable (Dry Route Available)",
+        "crew_isolated": false,
+        "resilience_modifier": -0.07,
+        "resilience_notes": "Surveyed OSM mast structure (-3 pts); Elevated terrain HAND 83.8 m (-4 pts)",
+        "pop_1km_est": 60.4,
+        "dist_to_flood_m": 1173.2,
+        "risk_score": 28.8,
+        "risk_tier": "Low",
+        "dispatch_squad": "Monitor",
+        "tactical_action": "Remote telemetry monitoring; pre-stage portable battery/generator on regional standby",
+        "failure_causes": [
+          "Upstream Power Grid Flood Risk"
+        ],
+        "why": [
+          "1 km local relief = 85.4 m (high-relief hilly terrain; reduces flood risk, SHAP -1.88)",
+          "10-day cumulative rainfall = 11.1 mm (limited 10-day rainfall; reduces flood risk, SHAP -0.60)",
+          "Broad topographic position (2 km) = 33.3 m (sits above surrounding 2 km terrain; reduces flood risk, SHAP -0.38)",
+          "Corridor-sampled power line (#206163927, 3.68 km away): min corridor HAND=-5.0 m, max corridor flood prob=86%; nearest substation 8.15 km away (prob 65%) -> Power Cascade Risk 64%",
+          "Road access: Passable (Dry Route Available) (penalty +0 pts) | Resilience: Surveyed OSM mast structure (-3 pts); Elevated terrain HAND 83.8 m (-4 pts)",
+          "Estimated population within 1 km: 60 residents (radio=Physical Mast)"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.780249,
+          45.56907
+        ]
+      },
+      "properties": {
+        "asset_category": "Physical Mast",
+        "location_precision": "Surveyed OSM Structure (Google Earth verifiable)",
+        "osm_id": "9847375713",
+        "site_id": "OSM_TOWER_9847375713",
+        "structure_type": "tower",
+        "operator": "Unknown",
+        "radio": "Physical Mast",
+        "lon": 27.780249,
+        "lat": 45.56907,
+        "direct_flood_prob": 0.1568,
+        "power_cascade_risk": 0.6458,
+        "nearest_power_dist_m": 3537.6,
+        "nearest_line_id": "206163927",
+        "nearest_line_min_hand_m": -5.0,
+        "road_access_status": "Passable (Dry Route Available)",
+        "crew_isolated": false,
+        "resilience_modifier": -0.07,
+        "resilience_notes": "Surveyed OSM tower structure (-3 pts); Elevated terrain HAND 83.7 m (-4 pts)",
+        "pop_1km_est": 60.4,
+        "dist_to_flood_m": 1038.8,
+        "risk_score": 28.9,
+        "risk_tier": "Low",
+        "dispatch_squad": "Monitor",
+        "tactical_action": "Remote telemetry monitoring; pre-stage portable battery/generator on regional standby",
+        "failure_causes": [
+          "Upstream Power Grid Flood Risk"
+        ],
+        "why": [
+          "1 km local relief = 85.3 m (high-relief hilly terrain; reduces flood risk, SHAP -1.88)",
+          "10-day cumulative rainfall = 11.1 mm (limited 10-day rainfall; reduces flood risk, SHAP -0.60)",
+          "Broad topographic position (2 km) = 33.0 m (sits above surrounding 2 km terrain; reduces flood risk, SHAP -0.38)",
+          "Corridor-sampled power line (#206163927, 3.54 km away): min corridor HAND=-5.0 m, max corridor flood prob=86%; nearest substation 8.32 km away (prob 65%) -> Power Cascade Risk 65%",
+          "Road access: Passable (Dry Route Available) (penalty +0 pts) | Resilience: Surveyed OSM tower structure (-3 pts); Elevated terrain HAND 83.7 m (-4 pts)",
+          "Estimated population within 1 km: 60 residents (radio=Physical Mast)"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.778211,
+          45.57306
+        ]
+      },
+      "properties": {
+        "asset_category": "Physical Mast",
+        "location_precision": "Surveyed OSM Structure (Google Earth verifiable)",
+        "osm_id": "9847375714",
+        "site_id": "OSM_MAST_9847375714",
+        "structure_type": "mast",
+        "operator": "Unknown",
+        "radio": "Physical Mast",
+        "lon": 27.778211,
+        "lat": 45.57306,
+        "direct_flood_prob": 0.1568,
+        "power_cascade_risk": 0.6484,
+        "nearest_power_dist_m": 3598.2,
+        "nearest_line_id": "206163927",
+        "nearest_line_min_hand_m": -5.0,
+        "road_access_status": "Passable (Dry Route Available)",
+        "crew_isolated": false,
+        "resilience_modifier": -0.07,
+        "resilience_notes": "Surveyed OSM mast structure (-3 pts); Elevated terrain HAND 81.0 m (-4 pts)",
+        "pop_1km_est": 60.4,
+        "dist_to_flood_m": 1147.2,
+        "risk_score": 29.0,
+        "risk_tier": "Low",
+        "dispatch_squad": "Monitor",
+        "tactical_action": "Remote telemetry monitoring; pre-stage portable battery/generator on regional standby",
+        "failure_causes": [
+          "Upstream Power Grid Flood Risk"
+        ],
+        "why": [
+          "1 km local relief = 87.6 m (high-relief hilly terrain; reduces flood risk, SHAP -1.88)",
+          "10-day cumulative rainfall = 11.1 mm (limited 10-day rainfall; reduces flood risk, SHAP -0.60)",
+          "Broad topographic position (2 km) = 37.8 m (sits above surrounding 2 km terrain; reduces flood risk, SHAP -0.38)",
+          "Corridor-sampled power line (#206163927, 3.60 km away): min corridor HAND=-5.0 m, max corridor flood prob=86%; nearest substation 7.92 km away (prob 65%) -> Power Cascade Risk 65%",
+          "Road access: Passable (Dry Route Available) (penalty +0 pts) | Resilience: Surveyed OSM mast structure (-3 pts); Elevated terrain HAND 81.0 m (-4 pts)",
+          "Estimated population within 1 km: 60 residents (radio=Physical Mast)"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.723496,
+          45.507351
+        ]
+      },
+      "properties": {
+        "asset_category": "Physical Mast",
+        "location_precision": "Surveyed OSM Structure (Google Earth verifiable)",
+        "osm_id": "1444602187",
+        "site_id": "BTS tbfix",
+        "structure_type": "tower",
+        "operator": "Unknown",
+        "radio": "Physical Mast",
+        "lon": 27.723496,
+        "lat": 45.507351,
+        "direct_flood_prob": 0.2121,
+        "power_cascade_risk": 0.5705,
+        "nearest_power_dist_m": 2899.6,
+        "nearest_line_id": "196723099",
+        "nearest_line_min_hand_m": -5.0,
+        "road_access_status": "Degraded (Flood Detour 6.7x)",
+        "crew_isolated": false,
+        "resilience_modifier": -0.07,
+        "resilience_notes": "Surveyed OSM tower structure (-3 pts); Elevated terrain HAND 27.9 m (-4 pts)",
+        "pop_1km_est": 1922.1,
+        "dist_to_flood_m": 495.5,
+        "risk_score": 41.5,
+        "risk_tier": "Medium",
+        "dispatch_squad": "Monitor",
+        "tactical_action": "Remote telemetry monitoring; pre-stage portable battery/generator on regional standby",
+        "failure_causes": [
+          "Upstream Power Grid Flood Risk",
+          "Degraded Road Access (Flood Detour)",
+          "High Population Impact"
+        ],
+        "why": [
+          "1 km local relief = 28.7 m (high-relief hilly terrain; reduces flood risk, SHAP -1.63)",
+          "10-day cumulative rainfall = 11.5 mm (limited 10-day rainfall; reduces flood risk, SHAP -0.62)",
+          "Broad topographic position (2 km) = 16.3 m (sits above surrounding 2 km terrain; reduces flood risk, SHAP -0.40)",
+          "Corridor-sampled power line (#196723099, 2.90 km away): min corridor HAND=-5.0 m, max corridor flood prob=86%; nearest substation 13.81 km away (prob 26%) -> Power Cascade Risk 57%",
+          "Road access: Degraded (Flood Detour 6.7x) (penalty +6 pts) | Resilience: Surveyed OSM tower structure (-3 pts); Elevated terrain HAND 27.9 m (-4 pts)",
+          "Estimated population within 1 km: 1,922 residents (radio=Physical Mast)"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.751519,
+          45.475452
+        ]
+      },
+      "properties": {
+        "asset_category": "Physical Mast",
+        "location_precision": "Surveyed OSM Structure (Google Earth verifiable)",
+        "osm_id": "5121458382",
+        "site_id": "BTS 22610-x0037",
+        "structure_type": "mast",
+        "operator": "Orange România",
+        "radio": "Physical Mast",
+        "lon": 27.751519,
+        "lat": 45.475452,
+        "direct_flood_prob": 0.7066,
+        "power_cascade_risk": 0.3706,
+        "nearest_power_dist_m": 5403.7,
+        "nearest_line_id": "196723099",
+        "nearest_line_min_hand_m": -5.0,
+        "road_access_status": "Passable (Dry Route Available)",
+        "crew_isolated": false,
+        "resilience_modifier": -0.03,
+        "resilience_notes": "Surveyed OSM mast structure (-3 pts)",
+        "pop_1km_est": 1623.3,
+        "dist_to_flood_m": 2314.6,
+        "risk_score": 53.4,
+        "risk_tier": "High",
+        "dispatch_squad": "Squad A",
+        "tactical_action": "Dispatch Squad A: Dewatering pumps, cofferdam barriers, elevate rectifiers on galvanized plinths",
+        "failure_causes": [
+          "Direct Flood Exposure",
+          "High Population Impact"
+        ],
+        "why": [
+          "Distance to nearest river = 1.41 km (far from major rivers; reduces flood risk, SHAP -0.35)",
+          "1 km local relief = 9.3 m (high-relief hilly terrain; reduces flood risk, SHAP -0.22)",
+          "Topsoil moisture (0–7 cm) = 0.34 m³/m³ (drier antecedent soil; reduces flood risk, SHAP -0.19)",
+          "Corridor-sampled power line (#196723099, 5.40 km away): min corridor HAND=-5.0 m, max corridor flood prob=86%; nearest substation 15.44 km away (prob 11%) -> Power Cascade Risk 37%",
+          "Road access: Passable (Dry Route Available) (penalty +0 pts) | Resilience: Surveyed OSM mast structure (-3 pts)",
+          "Estimated population within 1 km: 1,623 residents (radio=Physical Mast)"
+        ]
+      }
+    }
+  ]
+}
