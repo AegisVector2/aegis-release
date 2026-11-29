@@ -10,7 +10,7 @@
     23.5506,
     40.0392
   ],
-  "generated_at": "2026-11-29T10:09:24+00:00",
+  "generated_at": "2026-11-29T10:39:54+00:00",
   "imagery_datetime": "2023-07-27T09:29:41.351000Z",
   "source_scenes": [
     "S2A_34SEJ_20230727_0_L2A",
@@ -110,8 +110,12 @@
     "power_lines_fire_cut": 38
   },
   "timing_s": {
-    "download": 1.9,
-    "inference": 78.1,
-    "total": 83.6
+    "download": 2.4,
+    "inference": 76.0,
+    "total": 82.0
+  },
+  "fire_cut_roads": {
+    "stretches": 2157,
+    "km": 1650.9
   }
 }

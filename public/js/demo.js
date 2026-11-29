@@ -18,6 +18,7 @@ const floodIntel = createFloodIntel({
   legend: el("command-legend"),
   hazardButtons: document.querySelectorAll("#intel-controls [data-hazard]"),
   floodControls: el("intel-flood-controls"),
+  roadsToggle: el("intel-roads"),
   fire: {
     card: el("intel-fire-card"),
     aoiSelect: el("intel-fire-aoi"),

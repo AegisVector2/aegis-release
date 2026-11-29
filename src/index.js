@@ -17,6 +17,8 @@ const REGION_LAYERS = new Set([
   "forecast_flood_zones",
   "fire_zones",
   "fire_perimeter",
+  "flood_cut_roads",
+  "fire_cut_roads",
 ]);
 
 // Stored model outputs: [region, ...path] -> bundled JSON file.

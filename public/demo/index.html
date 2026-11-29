@@ -49,6 +49,7 @@
           <button type="button" role="radio" data-hazard="flood" class="is-active" aria-checked="true">Flood</button>
           <button type="button" role="radio" data-hazard="fire" aria-checked="false" tabindex="-1">Wildfire</button>
         </div>
+        <label class="intel-roads-toggle"><input type="checkbox" id="intel-roads" /> Blocked roads</label>
         <div class="intel-flood-controls" id="intel-flood-controls">
         <label><input type="checkbox" id="intel-observed" checked /> Observed Flood</label>
         <label><input type="checkbox" id="intel-forecast" checked /> Next-day Forecast</label>
@@ -72,6 +73,7 @@
           <select id="intel-fire-aoi" aria-label="Wildfire area"></select>
         </div>
         <button type="button" class="intel-run-button" id="intel-fire-run">Run wildfire model</button>
+        <p class="intel-run-note">Each run replaces this region's stored wildfire results.</p>
         <div class="intel-run-result" id="intel-fire-result" role="status" aria-live="polite"></div>
       </section>
       <section class="intel-run-card" id="intel-run-card" aria-labelledby="intel-run-title" hidden>
