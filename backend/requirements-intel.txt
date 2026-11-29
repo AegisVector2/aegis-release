@@ -1,0 +1,17 @@
+# Extra packages for the flood forecast, wildfire model and blocked-road layers
+# (services/forecast.py, services/fire.py, services/roads.py).
+# The slim production image (Dockerfile) does not need these.
+# Install the CPU build of torch first:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+-r requirements.txt
+numpy
+pandas
+networkx
+geopandas
+scipy
+pyarrow
+joblib
+scikit-learn==1.6.1
+lightgbm==4.7.0
+xgboost==3.4.1
+rasterio

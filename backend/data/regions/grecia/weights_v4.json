@@ -1,0 +1,44 @@
+{
+  "version": "v4_multi_round_early_stopping_calibrated",
+  "max_rounds": 1500,
+  "learning_rate": 0.02,
+  "early_stopping_rounds": 75,
+  "seeds": [
+    42,
+    137,
+    2025
+  ],
+  "avg_best_iteration": {
+    "lgb": 366.6,
+    "xgb": 340.8
+  },
+  "feature_weights": {
+    "m_elevation_m": -0.79945,
+    "m_slope_deg": -0.02409,
+    "m_tpi_500m": 0.0,
+    "m_tpi_2km": -0.19345,
+    "m_local_relief_1km": -1.03515,
+    "m_dist_to_waterway_m": -0.41501,
+    "m_dist_to_river_m": -0.11573,
+    "m_hand_approx_m": -0.15925,
+    "m_era5_soil_moisture_0_7cm": 0.5718,
+    "m_era5_soil_moisture_7_28cm": 0.5718,
+    "m_era5_precip_7d_mm": 0.5718,
+    "m_era5_water_balance_7d_mm": 0.5718,
+    "m_glofas_anomaly_ratio": 0.5718,
+    "m_basin_x_river": 0.45785,
+    "m_storm_intensity": 0.5718
+  },
+  "linear_bias": -3.63233,
+  "ensemble_weights_alpha": {
+    "lgb": 0.6234,
+    "xgb": 0.2895,
+    "gd_linear": 0.1221
+  },
+  "ensemble_bias": 0.02155,
+  "pooled_roc_auc": 0.9425,
+  "pooled_pr_auc": 0.8732,
+  "pooled_brier": 0.0909,
+  "pooled_accuracy": 0.8724,
+  "storm_saturation_gap_pp": 1.72
+}

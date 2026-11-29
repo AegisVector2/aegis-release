@@ -1,0 +1,105 @@
+{
+  "event_code": "GR_EMSR692_THESSALY_WILDFIRE_20230727",
+  "emsr_alignment": "EMSR692 (AOI01 Magnesia, AOI02 Palamas, AOI03 Larissa, AOI04 Stefanovikio, AOI05 Karditsa, AOI06 Keramidi, AOI07 Kalamaki)",
+  "forecast_valid_utc": "2023-07-27T09:29:41.351000Z",
+  "source_scenes": [
+    "S2A_34SEJ_20230727_0_L2A",
+    "S2A_34SFJ_20230727_0_L2A",
+    "S2A_34SGJ_20230727_0_L2A",
+    "S2A_34TEK_20230727_0_L2A",
+    "S2A_34TFK_20230727_0_L2A"
+  ],
+  "crs": "EPSG:32634",
+  "resolution_m": 30.0,
+  "bbox_wgs84": [
+    21.3975,
+    39.0722,
+    23.5506,
+    40.0392
+  ],
+  "grid_shape": [
+    3679,
+    6225
+  ],
+  "fire_cut_threshold": 0.6,
+  "perimeter_polygon_count": 336,
+  "total_fire_area_km2": 3099.83,
+  "emsr692_aoi_summary": {
+    "AOI01_Magnesia": {
+      "bbox_wgs84": [
+        21.3975,
+        39.0722,
+        23.5506,
+        40.0392
+      ],
+      "max_fire_prob": 0.9951,
+      "fire_area_km2": 3101.022
+    },
+    "AOI02_Palamas": {
+      "bbox_wgs84": [
+        22.0383,
+        39.1608,
+        22.3526,
+        39.6745
+      ],
+      "max_fire_prob": 0.9941,
+      "fire_area_km2": 336.082
+    },
+    "AOI03_Larissa": {
+      "bbox_wgs84": [
+        22.2818,
+        39.4401,
+        22.7035,
+        39.8704
+      ],
+      "max_fire_prob": 0.9941,
+      "fire_area_km2": 213.216
+    },
+    "AOI04_Stefanovikio": {
+      "bbox_wgs84": [
+        22.5124,
+        39.4034,
+        22.9263,
+        39.9736
+      ],
+      "max_fire_prob": 0.9951,
+      "fire_area_km2": 320.248
+    },
+    "AOI05_Karditsa": {
+      "bbox_wgs84": [
+        21.7426,
+        39.1934,
+        22.0392,
+        39.6772
+      ],
+      "max_fire_prob": 0.8111,
+      "fire_area_km2": 81.09
+    },
+    "AOI06_Keramidi": {
+      "bbox_wgs84": [
+        22.0176,
+        39.4732,
+        22.4315,
+        39.6774
+      ],
+      "max_fire_prob": 0.9941,
+      "fire_area_km2": 112.541
+    },
+    "AOI07_Kalamaki": {
+      "bbox_wgs84": [
+        22.3606,
+        39.4108,
+        22.901,
+        39.8632
+      ],
+      "max_fire_prob": 0.9951,
+      "fire_area_km2": 334.418
+    }
+  },
+  "files": {
+    "fire_prob": "/content/drive/MyDrive/aegis_greece_fire_export/fire_prob.tif",
+    "fire_severity": "/content/drive/MyDrive/aegis_greece_fire_export/fire_severity.tif",
+    "fire_perimeter": "/content/drive/MyDrive/aegis_greece_fire_export/fire_perimeter.geojson"
+  },
+  "note": "Zero-shot inference from Sen2Fire (NSW Australia) model on 5-tile synchronized Sentinel-2 L2A mosaic covering 100% of Copernicus EMSR692 locations in Thessaly, Greece."
+}

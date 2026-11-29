@@ -226,6 +226,14 @@ def test_public_api_route_contract(client):
             "/api/regions/{region}/watch/summary", "/api/regions/{region}/watch/assets",
             "/api/regions/{region}/watch/assets/{asset_id}", "/api/watch/towers", "/api/watch/summary",
             "/api/recover/status", "/api/recover/compare", "/api/trust/state/{tower_id}", "/api/trust/events",
+            # Intel: flood forecast, wildfire model, blocked roads
+            "/api/intel/regions", "/api/intel/regions/{region}/manifest", "/api/intel/regions/{region}/layers/{layer}",
+            "/api/intel/regions/{region}/forecast", "/api/intel/forecast/info", "/api/intel/fire/info",
+            "/api/intel/regions/{region}/fire", "/api/intel/regions/{region}/fire/exposure",
+            "/api/intel/regions/{region}/fire/score", "/api/intel/regions/{region}/fire/run",
         },
-        "post": {"/api/regions/{region}/recover/compare", "/api/trust/telemetry"},
+        "post": {
+            "/api/regions/{region}/recover/compare", "/api/trust/telemetry",
+            "/api/intel/regions/{region}/forecast/run", "/api/intel/regions/{region}/fire/run",
+        },
     }

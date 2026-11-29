@@ -142,5 +142,7 @@ def test_contractele_rest_existente(client):
     }
     rute = client.get("/openapi.json").json()["paths"]
     rute.pop("/api/regions/{region}/recover/compare")
+    # The /api/intel/* group (flood forecast, wildfire, roads) has its own tests.
+    rute = {cale: metode for cale, metode in rute.items() if not cale.startswith("/api/intel/")}
     assert len(rute) == len(existente) + 3
     assert all(metoda in rute[cale] for cale, metoda in existente.items())

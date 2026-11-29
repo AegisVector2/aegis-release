@@ -1,0 +1,25 @@
+{
+  "dataset": "grecia",
+  "event_activation": "EMSR692 (Storm Daniel, Sept 2023, Thessaly)",
+  "primary_aoi": "EMSR692_AOI03 (Larissa)",
+  "trained_on_datasets": [
+    "galati (5 RO events)",
+    "grecia (4 GR events)"
+  ],
+  "total_training_rows": 15711,
+  "grecia_kpis": {
+    "thessaly_total_cells": 461,
+    "larissa_cells": 255,
+    "larissa_observed_flooded_cells": 49,
+    "larissa_physical_masts_osm": 34,
+    "larissa_flood_cut_roads": 2670,
+    "thessaly_power_assets": 121,
+    "larissa_hex_zeroshot_roc_auc": 0.7985,
+    "larissa_tower_oos_roc_auc": 0.8399
+  },
+  "asset_separation": {
+    "physical_masts_file": "grecia_physical_masts.geojson",
+    "cell_points_file": "grecia_cell_points.geojson",
+    "telecom_impact_zones_file": "grecia_telecom_impact_zones.geojson"
+  }
+}

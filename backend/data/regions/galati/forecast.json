@@ -1,0 +1,94 @@
+{
+  "region": "galati",
+  "target_date": "2024-08-10",
+  "generated_at": "2026-11-29T10:04:57+00:00",
+  "model": "flood_v4 ensemble (3x LightGBM + 3x XGBoost + Adam-GD, meta-stacked, Platt+isotonic)",
+  "weather_source": [
+    "ERA5 reanalysis (Open-Meteo archive)"
+  ],
+  "weather_mode": "regime",
+  "river_source": "GloFAS v4 (Open-Meteo flood API)",
+  "tier_thresholds": {
+    "Critical": 0.75,
+    "High": 0.5,
+    "Medium": 0.25,
+    "Low": 0.0
+  },
+  "hex_radius_m": 400.0,
+  "hex_count": 835,
+  "tier_hex_counts": {
+    "Critical": 0,
+    "High": 0,
+    "Medium": 0,
+    "Low": 835
+  },
+  "tier_area_km2": {
+    "Critical": 0.0,
+    "High": 0.0,
+    "Medium": 0.0,
+    "Low": 347.1
+  },
+  "mean_prob": 0.0051,
+  "max_prob": 0.0182,
+  "aois": [
+    {
+      "aoi": "EMSR758_AOI03",
+      "aoi_name": "pechea_galati",
+      "weather_point": [
+        45.65905,
+        27.77953
+      ],
+      "weather": {
+        "era5_precip_7d_mm": 22.1,
+        "era5_et0_7d_mm": 34.69,
+        "era5_water_balance_7d_mm": -12.59,
+        "era5_soil_moisture_0_7cm": 0.2473,
+        "era5_soil_moisture_7_28cm": 0.2188,
+        "precip_target_day_mm": 0.0,
+        "glofas_7d_max_m3s": 0.11,
+        "glofas_baseline_median_m3s": 0.05,
+        "glofas_anomaly_ratio": 2.2,
+        "glofas_point": [
+          45.625,
+          27.77501
+        ]
+      },
+      "training_reference": {
+        "era5_soil_moisture_0_7cm": {
+          "dry_baseline": 0.2473,
+          "flood_event": 0.343
+        },
+        "era5_soil_moisture_7_28cm": {
+          "dry_baseline": 0.2188,
+          "flood_event": 0.2373
+        },
+        "era5_precip_7d_mm": {
+          "dry_baseline": 22.1,
+          "flood_event": 69.6
+        },
+        "era5_water_balance_7d_mm": {
+          "dry_baseline": -12.57,
+          "flood_event": 46.96
+        },
+        "glofas_anomaly_ratio": {
+          "dry_baseline": 5.1765,
+          "flood_event": 18.0
+        }
+      },
+      "weather_matched": {
+        "era5_soil_moisture_0_7cm": -1.0,
+        "era5_soil_moisture_7_28cm": -1.0,
+        "era5_precip_7d_mm": -1.0,
+        "era5_water_balance_7d_mm": -1.0,
+        "glofas_anomaly_ratio": -2.17,
+        "regime": -1.0,
+        "storm_intensity": -1.0
+      },
+      "points": 2000,
+      "mean_prob": 0.0051,
+      "max_prob": 0.0182,
+      "share_ge_50pct": 0.0
+    }
+  ],
+  "validation": null
+}

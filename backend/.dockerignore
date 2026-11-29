@@ -16,3 +16,7 @@ tests
 scripts
 requirements-dev.txt
 implementare.txt
+requirements-intel.txt
+data/cache
+data/model/fire
+data/roads

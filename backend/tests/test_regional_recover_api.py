@@ -266,7 +266,9 @@ def test_toate_rutele_rest_existente(client):
         "/api/trust/state/{tower_id}": "get",
         "/api/trust/events": "get",
     }
-    assert {cale: next(iter(metode)) for cale, metode in rute.items() if cale != CALE} == existente
+    # The /api/intel/* group (flood forecast, wildfire, roads) is covered by test_intel_api.py and test_fire_api.py.
+    assert {cale: next(iter(metode)) for cale, metode in rute.items()
+            if cale != CALE and not cale.startswith("/api/intel/")} == existente
 
 
 def test_preflight_cors_post(client):
