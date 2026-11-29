@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "label": "SIMULATED DATA — illustrative telemetry verification log, not real security events",
+    "scenario": "Galați region, Romania — inspired by the September 2024 floods"
+  },
+  "events": [
+    { "id": "evt-001", "timestamp": "2024-09-14T06:12:45Z", "assetId": "tw-003", "assetName": "Dunărea Riverside Node", "eventType": "signature-verification", "result": "accepted", "detail": "Valid signature, timestamp within tolerance" },
+    { "id": "evt-002", "timestamp": "2024-09-14T10:27:18Z", "assetId": "tw-001", "assetName": "Galați Central Tower", "eventType": "replay-check", "result": "accepted", "detail": "Fresh nonce, replay window clear" },
+    { "id": "evt-003", "timestamp": "2024-09-14T15:41:09Z", "assetId": "tw-005", "assetName": "Vadul Rădii Field Site", "eventType": "timestamp-freshness", "result": "accepted", "detail": "Timestamp within allowed skew, update accepted" },
+    { "id": "evt-004", "timestamp": "2024-09-15T02:18:52Z", "assetId": "tw-002", "assetName": "Țiglina Relay Site", "eventType": "signature-verification", "result": "rejected", "detail": "Power-flicker signature mismatch, update discarded" },
+    { "id": "evt-005", "timestamp": "2024-09-15T04:44:10Z", "assetId": "tw-006", "assetName": "Șendreni Access Point", "eventType": "replay-check", "result": "accepted", "detail": "Nonce unique, no replay detected" },
+    { "id": "evt-006", "timestamp": "2024-09-15T07:19:27Z", "assetId": "tw-001", "assetName": "Galați Central Tower", "eventType": "timestamp-freshness", "result": "rejected", "detail": "Clock drift exceeds tolerance, update rejected" },
+    { "id": "evt-007", "timestamp": "2024-09-15T11:36:02Z", "assetId": "tw-004", "assetName": "Barboși Industrial Tower", "eventType": "signature-verification", "result": "accepted", "detail": "Valid signature, timestamp within tolerance" },
+    { "id": "evt-008", "timestamp": "2024-09-15T16:53:44Z", "assetId": "tw-008", "assetName": "Filești Local Node", "eventType": "replay-check", "result": "accepted", "detail": "Fresh nonce, replay window clear" },
+    { "id": "evt-009", "timestamp": "2024-09-15T21:08:15Z", "assetId": "tw-007", "assetName": "Șiret Confluence Tower", "eventType": "replay-check", "result": "rejected", "detail": "Replay of stale cached update, discarded" },
+    { "id": "evt-010", "timestamp": "2024-09-16T01:22:39Z", "assetId": "tw-003", "assetName": "Dunărea Riverside Node", "eventType": "last-trusted-state-fallback", "result": "accepted", "detail": "Fallback to last trusted state, integrity intact" },
+    { "id": "evt-011", "timestamp": "2024-09-16T05:47:56Z", "assetId": "tw-002", "assetName": "Țiglina Relay Site", "eventType": "timestamp-freshness", "result": "accepted", "detail": "Timestamp within allowed skew, update accepted" },
+    { "id": "evt-012", "timestamp": "2024-09-16T09:14:21Z", "assetId": "tw-003", "assetName": "Dunărea Riverside Node", "eventType": "signature-verification", "result": "rejected", "detail": "Signature mismatch after flood outage, update discarded" },
+    { "id": "evt-013", "timestamp": "2024-09-16T13:38:07Z", "assetId": "tw-001", "assetName": "Galați Central Tower", "eventType": "signature-verification", "result": "accepted", "detail": "Valid signature, timestamp within tolerance" },
+    { "id": "evt-014", "timestamp": "2024-09-16T18:02:50Z", "assetId": "tw-005", "assetName": "Vadul Rădii Field Site", "eventType": "replay-check", "result": "accepted", "detail": "Fresh nonce, replay window clear" }
+  ]
+}

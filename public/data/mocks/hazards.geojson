@@ -1,0 +1,57 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "label": "SIMULATED DATA — illustrative hazard extent, not a verified Copernicus EMS flood map",
+    "scenario": "Galați region, Romania — inspired by the September 2024 floods"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "hz-001",
+        "label": "Modelled high flood exposure",
+        "riskLevel": "high",
+        "source": "simulated"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [27.9550, 45.4450],
+            [28.0150, 45.4520],
+            [28.0750, 45.4480],
+            [28.0820, 45.4280],
+            [28.0150, 45.4150],
+            [27.9450, 45.4200],
+            [27.9300, 45.4350],
+            [27.9550, 45.4450]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "hz-002",
+        "label": "Modelled moderate flood exposure (buffer)",
+        "riskLevel": "medium",
+        "source": "simulated"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [27.9100, 45.4600],
+            [28.0150, 45.4650],
+            [28.0950, 45.4600],
+            [28.1000, 45.4150],
+            [28.0150, 45.3950],
+            [27.9000, 45.4050],
+            [27.8900, 45.4350],
+            [27.9100, 45.4600]
+          ]
+        ]
+      }
+    }
+  ]
+}

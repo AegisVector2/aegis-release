@@ -1,0 +1,105 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "label": "SIMULATED DATA — illustrative telecommunications assets, not verified Copernicus or operator telemetry",
+    "scenario": "Galați region, Romania — inspired by the September 2024 floods"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [27.9833, 45.4353] },
+      "properties": {
+        "id": "tw-001",
+        "name": "Galați Central Tower",
+        "assetType": "macro-tower",
+        "predict": { "riskLevel": "high", "hazard": "flood-exposure" },
+        "protect": { "status": "verified", "lastSeen": "2026-11-27T22:14:00Z" },
+        "reconnect": { "status": "degraded", "priority": 1, "populationImpact": 18400 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [27.9465, 45.4512] },
+      "properties": {
+        "id": "tw-002",
+        "name": "Țiglina Relay Site",
+        "assetType": "relay",
+        "predict": { "riskLevel": "high", "hazard": "flood-exposure" },
+        "protect": { "status": "last-trusted", "lastSeen": "2026-11-27T19:02:00Z" },
+        "reconnect": { "status": "offline", "priority": 1, "populationImpact": 9600 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [28.0211, 45.4190] },
+      "properties": {
+        "id": "tw-003",
+        "name": "Dunărea Riverside Node",
+        "assetType": "micro-cell",
+        "predict": { "riskLevel": "high", "hazard": "ground-motion" },
+        "protect": { "status": "unverified", "lastSeen": "2026-11-27T14:40:00Z" },
+        "reconnect": { "status": "offline", "priority": 2, "populationImpact": 5200 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [27.9112, 45.4601] },
+      "properties": {
+        "id": "tw-004",
+        "name": "Barboși Industrial Tower",
+        "assetType": "macro-tower",
+        "predict": { "riskLevel": "medium", "hazard": "flood-exposure" },
+        "protect": { "status": "verified", "lastSeen": "2026-11-27T22:30:00Z" },
+        "reconnect": { "status": "operational", "priority": 3, "populationImpact": 3100 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [28.0533, 45.4408] },
+      "properties": {
+        "id": "tw-005",
+        "name": "Vadul Rădii Field Site",
+        "assetType": "relay",
+        "predict": { "riskLevel": "medium", "hazard": "environmental" },
+        "protect": { "status": "verified", "lastSeen": "2026-11-27T21:50:00Z" },
+        "reconnect": { "status": "operational", "priority": 4, "populationImpact": 1800 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [27.9701, 45.3998] },
+      "properties": {
+        "id": "tw-006",
+        "name": "Șendreni Access Point",
+        "assetType": "micro-cell",
+        "predict": { "riskLevel": "low", "hazard": "environmental" },
+        "protect": { "status": "verified", "lastSeen": "2026-11-27T22:05:00Z" },
+        "reconnect": { "status": "operational", "priority": 5, "populationImpact": 650 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [28.0789, 45.4622] },
+      "properties": {
+        "id": "tw-007",
+        "name": "Șiret Confluence Tower",
+        "assetType": "macro-tower",
+        "predict": { "riskLevel": "high", "hazard": "flood-exposure" },
+        "protect": { "status": "last-trusted", "lastSeen": "2026-11-27T18:12:00Z" },
+        "reconnect": { "status": "degraded", "priority": 2, "populationImpact": 7400 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [27.9312, 45.4155] },
+      "properties": {
+        "id": "tw-008",
+        "name": "Filești Local Node",
+        "assetType": "relay",
+        "predict": { "riskLevel": "low", "hazard": "ground-motion" },
+        "protect": { "status": "verified", "lastSeen": "2026-11-27T22:22:00Z" },
+        "reconnect": { "status": "operational", "priority": 5, "populationImpact": 420 }
+      }
+    }
+  ]
+}
