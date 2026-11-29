@@ -70,7 +70,10 @@
     ticking = false;
     if (!entranceDone) return;
     const rect = hero.getBoundingClientRect();
-    const progress = Math.min(1, Math.max(0, -rect.top / (rect.height || 1)));
+    // The hero is a tall track with a sticky stage; progress runs 0→1 over
+    // the distance the stage stays pinned (track height minus one viewport).
+    const travel = Math.max(1, rect.height - window.innerHeight);
+    const progress = Math.min(1, Math.max(0, -rect.top / travel));
     const zoom = ZOOM_IN + (ZOOM_OUT - ZOOM_IN) * progress;
     const bearing = progress * -24; // visible rotation as it pulls back
     map.jumpTo({ center: EUROPE_CENTER, zoom, bearing });
