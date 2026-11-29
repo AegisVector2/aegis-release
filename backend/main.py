@@ -250,7 +250,9 @@ REGION_LAYERS = {
     "cascade_links",
     "cell_points",
     "physical_masts",
-    "forecast_flood_zones"
+    "forecast_flood_zones",
+    "fire_zones",
+    "fire_perimeter"
 }
 
 
@@ -427,3 +429,169 @@ def run_region_forecast(region: str, cerere: ForecastRun):
         forecast.write_region(DATA_PATH / "regions", rezumat, hexuri)
 
     return {"summary": rezumat, "zones": json.loads(hexuri.to_json())}
+
+
+# ---------------------------------------------------------------------------
+# Rulam modelul de incendii (Sen2Fire U-Net) direct din site
+# ---------------------------------------------------------------------------
+
+_fire_model = None
+_fire_lock = threading.Lock()
+_fire_jobs = {}
+
+
+class FireRun(BaseModel):
+    aoi: str | None = None
+
+
+def get_fire_region(region: str):
+
+    get_region_path(region)
+    from services import fire
+
+    if region not in fire.REGIONS:
+        raise HTTPException(status_code=404, detail="No wildfire model configured for this region")
+
+    return fire.REGIONS[region]
+
+
+@app.get("/api/fire/info")
+def get_fire_info():
+
+    from services import fire
+
+    return {
+        "model_available": fire.WEIGHTS.exists(),
+        "regions": {
+            region: {
+                "event_name": cfg["event_name"],
+                "scenes": cfg["scenes"],
+                "default_aoi": cfg["default_aoi"],
+                "aois": [{"id": code, "name": name, "bbox": list(bbox)}
+                         for code, (name, bbox) in cfg["aois"].items()]
+            }
+            for region, cfg in fire.REGIONS.items()
+        }
+    }
+
+
+# Rezumatul ultimei rulari a modelului de incendii
+@app.get("/api/regions/{region}/fire")
+def get_region_fire(region: str):
+
+    fisier = get_region_path(region) / "fire.json"
+
+    if not fisier.exists():
+        raise HTTPException(status_code=404, detail="No wildfire prediction available")
+
+    with open(fisier, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+# Expunerea antenelor, celulelor si liniilor electrice la incendiu
+@app.get("/api/regions/{region}/fire/exposure")
+def get_region_fire_exposure(region: str):
+
+    fisier = get_region_path(region) / "fire_exposure.json"
+
+    if not fisier.exists():
+        raise HTTPException(status_code=404, detail="No wildfire prediction available")
+
+    with open(fisier, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+# Probabilitatea de incendiu intr-un punct (lat, lon)
+@app.get("/api/regions/{region}/fire/score")
+def score_region_fire(region: str, lat: float, lon: float):
+
+    cale = get_region_path(region)
+    get_fire_region(region)
+    fisier = cale / "fire_prob.tif"
+
+    if not fisier.exists():
+        raise HTTPException(status_code=404, detail="No wildfire prediction available")
+
+    import rasterio
+    from pyproj import Transformer
+
+    with rasterio.open(fisier) as ds:
+        x, y = Transformer.from_crs("EPSG:4326", ds.crs, always_xy=True).transform(lon, lat)
+        b = ds.bounds
+        if not (b.left <= x <= b.right and b.bottom <= y <= b.top):
+            return {"lat": lat, "lon": lon, "direct_fire_prob": None, "fire_severity_class": "Outside fire grid",
+                    "fire_cut": False}
+        row, col = ds.index(x, y)
+        p = float(ds.read(1, window=((row, row + 1), (col, col + 1)))[0, 0])
+        prag = float(ds.tags().get("threshold", 0.6))
+
+    clasa = "Extreme" if p >= 0.75 else "Moderate" if p >= 0.5 else "Low" if p >= 0.25 else "None"
+
+    return {"lat": lat, "lon": lon, "direct_fire_prob": round(p, 4), "fire_severity_class": clasa,
+            "fire_cut": p >= prag}
+
+
+def _run_fire_job(region, aoi):
+
+    global _fire_model
+    job = _fire_jobs[region]
+
+    def progres(etapa, fractie=None, detalii=None):
+        job.update(stage=etapa, fraction=fractie, detail=detalii)
+
+    try:
+        from services import fire
+
+        with _fire_lock:
+            if _fire_model is None:
+                progres("model", None, "Loading the wildfire U-Net checkpoint")
+                _fire_model = fire.FireModel()
+            rezumat = fire.run_region(region, aoi, model=_fire_model, progress=progres)
+
+        job.update(state="done", stage="done", fraction=1.0, summary=rezumat,
+                   finished_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    except Exception as eroare:
+        job.update(state="error", error=str(eroare),
+                   finished_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+# Pornim modelul in fundal: descarcarea Sentinel-2 + inferenta dureaza cateva minute
+@app.post("/api/regions/{region}/fire/run", status_code=202)
+def run_region_fire(region: str, cerere: FireRun):
+
+    cfg = get_fire_region(region)
+    aoi = cerere.aoi or cfg["default_aoi"]
+
+    if aoi not in cfg["aois"]:
+        raise HTTPException(status_code=422, detail="Unknown AOI")
+
+    job = _fire_jobs.get(region)
+
+    if job and job["state"] == "running":
+        raise HTTPException(status_code=409, detail="A wildfire run is already in progress for this region")
+
+    _fire_jobs[region] = {
+        "region": region,
+        "aoi": aoi,
+        "state": "running",
+        "stage": "queued",
+        "fraction": None,
+        "detail": "Queued",
+        "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")
+    }
+
+    threading.Thread(target=_run_fire_job, args=(region, aoi), daemon=True).start()
+
+    return _fire_jobs[region]
+
+
+@app.get("/api/regions/{region}/fire/run")
+def get_region_fire_run(region: str):
+
+    get_fire_region(region)
+    job = _fire_jobs.get(region)
+
+    if not job:
+        return {"region": region, "state": "idle"}
+
+    return job

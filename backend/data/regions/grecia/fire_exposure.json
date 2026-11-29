@@ -1,0 +1,128 @@
+{
+ "masts": {},
+ "cells": {
+  "LTE_202_10_50310_449549": {
+   "direct_fire_prob": 0.1766,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.0177,
+   "p_direct_combined": 0.1912
+  },
+  "LTE_202_10_50310_894752": {
+   "direct_fire_prob": 0.1729,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.014,
+   "p_direct_combined": 0.1845
+  },
+  "LTE_202_1_4119_26665299": {
+   "direct_fire_prob": 0.1735,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.0142,
+   "p_direct_combined": 0.1852
+  },
+  "LTE_202_1_4119_37478483": {
+   "direct_fire_prob": 0.1758,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.0183,
+   "p_direct_combined": 0.1909
+  },
+  "LTE_202_1_4118_36505170": {
+   "direct_fire_prob": 0.1639,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.0341,
+   "p_direct_combined": 0.1924
+  },
+  "LTE_202_1_4119_26687061": {
+   "direct_fire_prob": 0.1726,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.0456,
+   "p_direct_combined": 0.2103
+  },
+  "LTE_202_10_50310_449559": {
+   "direct_fire_prob": 0.2066,
+   "fire_severity_class": "None",
+   "fire_cut": false,
+   "direct_flood_prob": 0.0689,
+   "p_direct_combined": 0.2613
+  }
+ },
+ "power_lines": {
+  "86577269": {
+   "power_fire_prob": 0.2556,
+   "fire_cut": false,
+   "power_flood_prob": 0.0188,
+   "p_power_combined": 0.2696
+  },
+  "86577270": {
+   "power_fire_prob": 0.2411,
+   "fire_cut": false,
+   "power_flood_prob": 0.013,
+   "p_power_combined": 0.2509
+  },
+  "86577271": {
+   "power_fire_prob": 0.2281,
+   "fire_cut": false,
+   "power_flood_prob": 0.5122,
+   "p_power_combined": 0.6235
+  },
+  "86614467": {
+   "power_fire_prob": 0.7541,
+   "fire_cut": true,
+   "power_flood_prob": 0.012,
+   "p_power_combined": 0.7571
+  },
+  "127731860": {
+   "power_fire_prob": 0.9685,
+   "fire_cut": true,
+   "power_flood_prob": 0.3967,
+   "p_power_combined": 0.981
+  },
+  "135177706": {
+   "power_fire_prob": 0.2386,
+   "fire_cut": false,
+   "power_flood_prob": 0.0305,
+   "p_power_combined": 0.2618
+  },
+  "188441640": {
+   "power_fire_prob": 0.8958,
+   "fire_cut": true,
+   "power_flood_prob": 0.0195,
+   "p_power_combined": 0.8978
+  },
+  "248906649": {
+   "power_fire_prob": 0.8908,
+   "fire_cut": true,
+   "power_flood_prob": 0.1586,
+   "p_power_combined": 0.9081
+  },
+  "248906652": {
+   "power_fire_prob": 0.1704,
+   "fire_cut": false,
+   "power_flood_prob": 0.1252,
+   "p_power_combined": 0.2743
+  },
+  "248917591": {
+   "power_fire_prob": 0.4378,
+   "fire_cut": false,
+   "power_flood_prob": 0.7646,
+   "p_power_combined": 0.8677
+  },
+  "248917598": {
+   "power_fire_prob": 0.2646,
+   "fire_cut": false,
+   "power_flood_prob": 0.0252,
+   "p_power_combined": 0.2831
+  },
+  "865159801": {
+   "power_fire_prob": 0.3535,
+   "fire_cut": false,
+   "power_flood_prob": 0.5836,
+   "p_power_combined": 0.7308
+  }
+ }
+}

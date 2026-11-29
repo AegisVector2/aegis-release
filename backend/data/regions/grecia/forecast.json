@@ -1,10 +1,10 @@
 {
   "region": "grecia",
-  "target_date": "2024-08-20",
-  "generated_at": "2026-11-28T20:17:32+00:00",
+  "target_date": "2026-11-30",
+  "generated_at": "2026-11-29T10:09:22+00:00",
   "model": "flood_v4 ensemble (3x LightGBM + 3x XGBoost + Adam-GD, meta-stacked, Platt+isotonic)",
   "weather_source": [
-    "ERA5 reanalysis (Open-Meteo archive)"
+    "ECMWF IFS 0.25° forecast (Open-Meteo)"
   ],
   "weather_mode": "regime",
   "river_source": "GloFAS v4 (Open-Meteo flood API)",
@@ -17,19 +17,19 @@
   "hex_radius_m": 400.0,
   "hex_count": 4319,
   "tier_hex_counts": {
-    "Critical": 0,
-    "High": 0,
-    "Medium": 0,
-    "Low": 4319
+    "Critical": 15,
+    "High": 533,
+    "Medium": 766,
+    "Low": 3005
   },
   "tier_area_km2": {
-    "Critical": 0.0,
-    "High": 0.0,
-    "Medium": 0.0,
-    "Low": 1795.37
+    "Critical": 6.24,
+    "High": 221.56,
+    "Medium": 318.42,
+    "Low": 1249.16
   },
-  "mean_prob": 0.0056,
-  "max_prob": 0.0193,
+  "mean_prob": 0.2035,
+  "max_prob": 0.7872,
   "aois": [
     {
       "aoi": "EMSR692_AOI02",
@@ -39,15 +39,15 @@
         22.19110883025792
       ],
       "weather": {
-        "era5_precip_7d_mm": 30.0,
-        "era5_et0_7d_mm": 40.59,
-        "era5_water_balance_7d_mm": -10.59,
-        "era5_soil_moisture_0_7cm": 0.2974,
-        "era5_soil_moisture_7_28cm": 0.2785,
-        "precip_target_day_mm": 28.7,
-        "glofas_7d_max_m3s": 0.64,
-        "glofas_baseline_median_m3s": 0.94,
-        "glofas_anomaly_ratio": 0.6809,
+        "era5_precip_7d_mm": 47.0,
+        "era5_et0_7d_mm": 7.98,
+        "era5_water_balance_7d_mm": 39.02,
+        "era5_soil_moisture_0_7cm": 0.4051,
+        "era5_soil_moisture_7_28cm": 0.3773,
+        "precip_target_day_mm": 0.4,
+        "glofas_7d_max_m3s": 14.24,
+        "glofas_baseline_median_m3s": 1.62,
+        "glofas_anomaly_ratio": 8.7901,
         "glofas_point": [
           39.425003,
           22.175003
@@ -76,17 +76,17 @@
         }
       },
       "weather_matched": {
-        "era5_soil_moisture_0_7cm": -0.878,
-        "era5_soil_moisture_7_28cm": -0.988,
-        "era5_precip_7d_mm": -0.799,
-        "era5_water_balance_7d_mm": -0.854,
-        "glofas_anomaly_ratio": -1.131,
-        "regime": -0.904,
-        "storm_intensity": -0.904
+        "era5_soil_moisture_0_7cm": 0.075,
+        "era5_soil_moisture_7_28cm": -0.143,
+        "era5_precip_7d_mm": -0.456,
+        "era5_water_balance_7d_mm": 0.549,
+        "glofas_anomaly_ratio": -0.275,
+        "regime": -0.05,
+        "storm_intensity": -0.05
       },
       "points": 1600,
-      "mean_prob": 0.0057,
-      "max_prob": 0.0193,
+      "mean_prob": 0.008,
+      "max_prob": 0.0272,
       "share_ge_50pct": 0.0
     },
     {
@@ -97,15 +97,15 @@
         22.474786250216294
       ],
       "weather": {
-        "era5_precip_7d_mm": 8.1,
-        "era5_et0_7d_mm": 39.29,
-        "era5_water_balance_7d_mm": -31.19,
-        "era5_soil_moisture_0_7cm": 0.1601,
-        "era5_soil_moisture_7_28cm": 0.147,
-        "precip_target_day_mm": 7.3,
-        "glofas_7d_max_m3s": 0.09,
-        "glofas_baseline_median_m3s": 0.06,
-        "glofas_anomaly_ratio": 1.5,
+        "era5_precip_7d_mm": 70.9,
+        "era5_et0_7d_mm": 6.44,
+        "era5_water_balance_7d_mm": 64.46,
+        "era5_soil_moisture_0_7cm": 0.4443,
+        "era5_soil_moisture_7_28cm": 0.4292,
+        "precip_target_day_mm": 7.8,
+        "glofas_7d_max_m3s": 1.08,
+        "glofas_baseline_median_m3s": 0.13,
+        "glofas_anomaly_ratio": 8.3077,
         "glofas_point": [
           39.675003,
           22.475006
@@ -134,18 +134,18 @@
         }
       },
       "weather_matched": {
-        "era5_soil_moisture_0_7cm": -1.841,
-        "era5_soil_moisture_7_28cm": -2.261,
-        "era5_precip_7d_mm": -0.62,
-        "era5_water_balance_7d_mm": -0.946,
-        "glofas_anomaly_ratio": -1.152,
-        "regime": -0.913,
-        "storm_intensity": -0.913
+        "era5_soil_moisture_0_7cm": 0.472,
+        "era5_soil_moisture_7_28cm": 0.466,
+        "era5_precip_7d_mm": 0.569,
+        "era5_water_balance_7d_mm": 0.836,
+        "glofas_anomaly_ratio": -0.364,
+        "regime": 0.396,
+        "storm_intensity": 0.396
       },
       "points": 1600,
-      "mean_prob": 0.0055,
-      "max_prob": 0.0146,
-      "share_ge_50pct": 0.0
+      "mean_prob": 0.2598,
+      "max_prob": 0.7732,
+      "share_ge_50pct": 0.215
     },
     {
       "aoi": "EMSR692_AOI04",
@@ -155,15 +155,15 @@
         22.71127817826242
       ],
       "weather": {
-        "era5_precip_7d_mm": 19.6,
-        "era5_et0_7d_mm": 37.05,
-        "era5_water_balance_7d_mm": -17.45,
-        "era5_soil_moisture_0_7cm": 0.1921,
-        "era5_soil_moisture_7_28cm": 0.1943,
-        "precip_target_day_mm": 18.6,
-        "glofas_7d_max_m3s": 0.12,
-        "glofas_baseline_median_m3s": 0.12,
-        "glofas_anomaly_ratio": 1.0,
+        "era5_precip_7d_mm": 90.2,
+        "era5_et0_7d_mm": 10.79,
+        "era5_water_balance_7d_mm": 79.41,
+        "era5_soil_moisture_0_7cm": 0.4548,
+        "era5_soil_moisture_7_28cm": 0.4477,
+        "precip_target_day_mm": 11.8,
+        "glofas_7d_max_m3s": 0.66,
+        "glofas_baseline_median_m3s": 0.17,
+        "glofas_anomaly_ratio": 3.8824,
         "glofas_point": [
           39.625,
           22.725006
@@ -192,18 +192,18 @@
         }
       },
       "weather_matched": {
-        "era5_soil_moisture_0_7cm": -0.475,
-        "era5_soil_moisture_7_28cm": -0.933,
-        "era5_precip_7d_mm": -0.417,
-        "era5_water_balance_7d_mm": -0.84,
-        "glofas_anomaly_ratio": -1.124,
-        "regime": -0.733,
-        "storm_intensity": -0.733
+        "era5_soil_moisture_0_7cm": 1.179,
+        "era5_soil_moisture_7_28cm": 1.252,
+        "era5_precip_7d_mm": 0.387,
+        "era5_water_balance_7d_mm": 0.743,
+        "glofas_anomaly_ratio": -0.492,
+        "regime": 0.528,
+        "storm_intensity": 0.528
       },
       "points": 1600,
-      "mean_prob": 0.0059,
-      "max_prob": 0.0173,
-      "share_ge_50pct": 0.0
+      "mean_prob": 0.2679,
+      "max_prob": 0.7872,
+      "share_ge_50pct": 0.205
     },
     {
       "aoi": "EMSR692_AOI05",
@@ -213,15 +213,15 @@
         21.900168283264538
       ],
       "weather": {
-        "era5_precip_7d_mm": 22.9,
-        "era5_et0_7d_mm": 38.62,
-        "era5_water_balance_7d_mm": -15.72,
-        "era5_soil_moisture_0_7cm": 0.3034,
-        "era5_soil_moisture_7_28cm": 0.2802,
-        "precip_target_day_mm": 21.1,
-        "glofas_7d_max_m3s": 2.01,
-        "glofas_baseline_median_m3s": 2.05,
-        "glofas_anomaly_ratio": 0.9805,
+        "era5_precip_7d_mm": 67.1,
+        "era5_et0_7d_mm": 7.01,
+        "era5_water_balance_7d_mm": 60.09,
+        "era5_soil_moisture_0_7cm": 0.5028,
+        "era5_soil_moisture_7_28cm": 0.4965,
+        "precip_target_day_mm": 0.2,
+        "glofas_7d_max_m3s": 13.0,
+        "glofas_baseline_median_m3s": 1.88,
+        "glofas_anomaly_ratio": 6.9149,
         "glofas_point": [
           39.425003,
           21.925003
@@ -250,18 +250,18 @@
         }
       },
       "weather_matched": {
-        "era5_soil_moisture_0_7cm": -0.824,
-        "era5_soil_moisture_7_28cm": -0.973,
-        "era5_precip_7d_mm": -1.003,
-        "era5_water_balance_7d_mm": -0.938,
-        "glofas_anomaly_ratio": -1.052,
-        "regime": -0.947,
-        "storm_intensity": -0.947
+        "era5_soil_moisture_0_7cm": 0.939,
+        "era5_soil_moisture_7_28cm": 0.876,
+        "era5_precip_7d_mm": -0.182,
+        "era5_water_balance_7d_mm": 0.646,
+        "glofas_anomaly_ratio": -0.378,
+        "regime": 0.38,
+        "storm_intensity": 0.38
       },
       "points": 1600,
-      "mean_prob": 0.0055,
-      "max_prob": 0.0144,
-      "share_ge_50pct": 0.0
+      "mean_prob": 0.2781,
+      "max_prob": 0.7702,
+      "share_ge_50pct": 0.2406
     }
   ],
   "validation": null

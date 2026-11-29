@@ -1,7 +1,7 @@
 {
   "region": "galati",
-  "target_date": "2024-08-20",
-  "generated_at": "2026-11-28T20:17:11+00:00",
+  "target_date": "2024-08-10",
+  "generated_at": "2026-11-29T10:04:57+00:00",
   "model": "flood_v4 ensemble (3x LightGBM + 3x XGBoost + Adam-GD, meta-stacked, Platt+isotonic)",
   "weather_source": [
     "ERA5 reanalysis (Open-Meteo archive)"
@@ -39,15 +39,15 @@
         27.77953
       ],
       "weather": {
-        "era5_precip_7d_mm": 0.1,
-        "era5_et0_7d_mm": 42.83,
-        "era5_water_balance_7d_mm": -42.73,
-        "era5_soil_moisture_0_7cm": 0.1382,
-        "era5_soil_moisture_7_28cm": 0.184,
+        "era5_precip_7d_mm": 22.1,
+        "era5_et0_7d_mm": 34.69,
+        "era5_water_balance_7d_mm": -12.59,
+        "era5_soil_moisture_0_7cm": 0.2473,
+        "era5_soil_moisture_7_28cm": 0.2188,
         "precip_target_day_mm": 0.0,
-        "glofas_7d_max_m3s": 0.02,
-        "glofas_baseline_median_m3s": 0.04,
-        "glofas_anomaly_ratio": 0.5,
+        "glofas_7d_max_m3s": 0.11,
+        "glofas_baseline_median_m3s": 0.05,
+        "glofas_anomaly_ratio": 2.2,
         "glofas_point": [
           45.625,
           27.77501
@@ -76,11 +76,11 @@
         }
       },
       "weather_matched": {
-        "era5_soil_moisture_0_7cm": -3.279,
-        "era5_soil_moisture_7_28cm": -4.761,
-        "era5_precip_7d_mm": -6.45,
-        "era5_water_balance_7d_mm": -1.361,
-        "glofas_anomaly_ratio": -3.519,
+        "era5_soil_moisture_0_7cm": -1.0,
+        "era5_soil_moisture_7_28cm": -1.0,
+        "era5_precip_7d_mm": -1.0,
+        "era5_water_balance_7d_mm": -1.0,
+        "glofas_anomaly_ratio": -2.17,
         "regime": -1.0,
         "storm_intensity": -1.0
       },
