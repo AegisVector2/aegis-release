@@ -6,7 +6,7 @@
   <title>Aegis Command — Aegis Vector</title>
   <meta
     name="description"
-    content="Aegis Command: infrastructure risk, telemetry integrity and recovery planning for the Aegis Vector platform."
+    content="Aegis Command: regional flood, wildfire and infrastructure risk intelligence for the Aegis Vector platform."
   />
   <link
     rel="icon"
@@ -15,7 +15,12 @@
   <link rel="stylesheet" href="/css/tokens.css" />
   <link rel="stylesheet" href="/css/components.css" />
   <link rel="stylesheet" href="/css/demo.css" />
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
+    integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"
+    crossorigin="anonymous"
+  />
 </head>
 <body class="command-body">
   <header class="command-topbar">
@@ -27,42 +32,80 @@
       Aegis Command
     </a>
 
-    <nav class="view-switch" role="group" aria-label="View">
-      <button type="button" data-view="watch" class="is-active" disabled>Watch</button>
-      <button type="button" data-view="trust" disabled>Trust</button>
-      <button type="button" data-view="recover" disabled>Recover</button>
-    </nav>
-
     <div class="command-meta">
-      <select class="scenario-select" id="scenario-select" aria-label="Scenario"></select>
-      <span class="badge-simulated"><span class="status-dot"></span>Mock data</span>
+      <select class="scenario-select" id="intel-region" aria-label="Flood Intel region" disabled></select>
       <button class="btn btn-ghost" id="reset-btn" type="button">Reset</button>
     </div>
   </header>
 
+  <section id="intel-kpis" aria-label="Regional indicators"></section>
+
   <main class="command-main">
-    <section class="command-panel left" id="left-panel" aria-label="Scenario and assets"></section>
 
     <section class="command-map-wrap">
       <div class="map-canvas" id="command-map"></div>
-      <div class="map-mode-switch" id="layer-toggle-wrap">
-        <label style="display:flex; align-items:center; gap:8px; padding:0 14px; color:var(--text-secondary); font-size:var(--text-small);">
-          <input type="checkbox" id="hazard-toggle" checked /> Hazard layer
-        </label>
+      <div class="map-mode-switch" id="intel-controls">
+        <div class="segmented-control intel-hazard" role="radiogroup" aria-label="Hazard layer">
+          <button type="button" role="radio" data-hazard="flood" class="is-active" aria-checked="true">Flood</button>
+          <button type="button" role="radio" data-hazard="fire" aria-checked="false" tabindex="-1">Wildfire</button>
+        </div>
+        <label class="intel-roads-toggle"><input type="checkbox" id="intel-roads" /> Blocked roads</label>
+        <div class="intel-flood-controls" id="intel-flood-controls">
+        <label><input type="checkbox" id="intel-observed" checked /> Observed Flood</label>
+        <label><input type="checkbox" id="intel-forecast" checked /> Next-day Forecast</label>
+        <select class="scenario-select" id="intel-cascade-tier" aria-label="Cascade risk tier">
+          <option value="">Cascade: all tiers</option>
+          <option value="Low">Cascade: Low</option>
+          <option value="Medium">Cascade: Medium</option>
+          <option value="High">Cascade: High</option>
+          <option value="Critical">Cascade: Critical</option>
+        </select>
+        </div>
       </div>
       <div class="map-legend" id="command-legend"></div>
-      <div class="map-state" id="map-state"></div>
+      <div class="intel-run-stack">
+      <section class="intel-run-card intel-fire-card" id="intel-fire-card" aria-labelledby="intel-fire-title" hidden>
+        <header>
+          <h3 id="intel-fire-title">Wildfire model</h3>
+          <span>Sen2Fire U-Net · Sentinel-2</span>
+        </header>
+        <div class="intel-run-fields">
+          <select id="intel-fire-aoi" aria-label="Wildfire area"></select>
+        </div>
+        <button type="button" class="intel-run-button" id="intel-fire-run">Run wildfire model</button>
+        <p class="intel-run-note">Each run replaces this region's stored wildfire results.</p>
+        <div class="intel-run-result" id="intel-fire-result" role="status" aria-live="polite"></div>
+      </section>
+      <section class="intel-run-card" id="intel-run-card" aria-labelledby="intel-run-title" hidden>
+        <header>
+          <h3 id="intel-run-title">Flood model</h3>
+          <span>v4 ensemble · live weather</span>
+        </header>
+        <div class="intel-run-fields">
+          <select id="intel-run-preset" aria-label="Forecast date preset">
+            <option value="tomorrow">Tomorrow</option>
+            <option value="flood">Replay flood day</option>
+            <option value="dry">Replay dry day</option>
+            <option value="custom">Pick a date…</option>
+          </select>
+          <input type="date" id="intel-run-date" aria-label="Forecast date" hidden />
+        </div>
+        <button type="button" class="intel-run-button" id="intel-run">Run model</button>
+        <div class="intel-run-result" id="intel-run-result" role="status" aria-live="polite"></div>
+      </section>
+      </div>
+      <div class="intel-status" id="intel-status" role="status"></div>
     </section>
 
     <section class="command-panel right" id="right-panel" aria-label="Operational detail"></section>
   </main>
 
-  <footer class="command-statusbar">
-    <span id="freshness-indicator">Loading…</span>
-    <span>Aegis Command — demo build, backend integration pending</span>
-  </footer>
-
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script
+    src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
+    integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL"
+    crossorigin="anonymous"
+    defer
+  ></script>
   <script type="module" src="/js/demo.js"></script>
 </body>
 </html>

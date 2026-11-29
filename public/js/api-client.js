@@ -1,32 +1,10 @@
-// Central API client. Every service goes through here instead of fetching
-// fixture files directly, so swapping mock data for the real backend later
-// only touches this one seam.
-//
-// Flip API_MODE to "real" once the team's /api/* contracts land — services
-// already pass both a mockPath and a realPath to apiGet().
+const params = new URLSearchParams(location.search);
+// Deployed: the Cloudflare Worker serves /api on the same origin.
+// Local static server (python -m http.server): use the FastAPI backend on :8000.
+const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
+export const REAL_BASE = params.get("apiBase") ?? (isLocal ? "http://127.0.0.1:8000" : "");
 
-export const API_MODE = "mock";
-
-const MOCK_BASE = "/data/mocks";
-const REAL_BASE = "/api";
-
-export function isMockMode() {
-  return API_MODE === "mock";
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function apiGet({ mockPath, realPath }) {
-  const base = API_MODE === "mock" ? MOCK_BASE : REAL_BASE;
-  const path = API_MODE === "mock" ? mockPath : realPath;
-  const url = `${base}${path}`;
-
-  if (API_MODE === "mock") {
-    await sleep(250); // keeps loading states honest in the demo
-  }
-
+async function getJSON(url) {
   let res;
   try {
     res = await fetch(url);
@@ -35,8 +13,34 @@ export async function apiGet({ mockPath, realPath }) {
   }
 
   if (!res.ok) {
-    throw new Error(`Request failed (${res.status}): ${url}`);
+    const err = new Error(`Request failed (${res.status}): ${url}`);
+    err.status = res.status;
+    throw err;
   }
 
   return res.json();
+}
+
+export async function realPost(path, body) {
+  let res;
+  try {
+    res = await fetch(`${REAL_BASE}/api${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    throw new Error(`Network error: ${err.message}`);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.detail ?? `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export async function realGet(path) {
+  return getJSON(`${REAL_BASE}/api${path}`);
 }

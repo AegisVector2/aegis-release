@@ -236,5 +236,18 @@
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
-  init();
+  // Lazy-init: the hero above this section runs its own MapLibre/WebGL
+  // globe on page load, and loading a second map+WebGL context at the same
+  // time is wasteful (and, on constrained GPUs, can starve/lose one of the
+  // contexts). Only start this one once it's actually about to be seen.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        observer.disconnect();
+        init();
+      }
+    },
+    { rootMargin: "200px" }
+  );
+  observer.observe(frame);
 })();
