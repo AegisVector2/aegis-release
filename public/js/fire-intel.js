@@ -1,291 +1,438 @@
-// Wildfire layer for Flood Intel: severity zones + perimeter predicted by the
-// Sen2Fire boundary U-Net on a real Sentinel-2 pass, the per-asset fire
-// exposure, and a card that runs the model on the backend.
-import {
-  getFireInfo, getRegionFire, getRegionFireExposure, getRegionLayer, runRegionFire, getRegionFireRun,
-} from "./services/regions.js";
+// Wildfire part of the demo: fire zones on the map, the numbers on top,
+// and the card that runs the wildfire model on the backend.
 
-export const fireColors = { Low: "#fbbf24", Moderate: "#f97316", Extreme: "#b91c1c" };
-const zonesSource = "fire_zones";
-const perimeterSource = "fire_perimeter";
-export const fireZonesId = "intel-fire-zones";
-const emptyCollection = { type: "FeatureCollection", features: [] };
+import { makeEl, fmt, pct, makeRows, matchExpression } from "./utils.js";
+import * as api from "./services/regions.js";
 
-const layers = [
-  // Nested polygons (Low contains Moderate contains Extreme), drawn weakest first,
-  // so overlapping fills build up toward the core of each fire.
-  { id: fireZonesId, source: zonesSource, type: "fill", paint: {
-    "fill-color": ["match", ["get", "severity"], ...Object.entries(fireColors).flat(), fireColors.Low],
-    "fill-opacity": ["match", ["get", "severity"], "Low", 0.18, "Moderate", 0.28, 0.42],
-  } },
-  { id: "intel-fire-perimeter", source: perimeterSource, type: "line", paint: {
-    "line-color": "#7f1d1d", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 13, 1.8],
-  } },
+export const FIRE_COLORS = { Low: "#fbbf24", Moderate: "#f97316", Extreme: "#b91c1c" };
+
+const kpiPanel = document.getElementById("intel-kpis");
+const rightPanel = document.getElementById("right-panel");
+const card = document.getElementById("intel-fire-card");
+const aoiSelect = document.getElementById("intel-fire-aoi");
+const runButton = document.getElementById("intel-fire-run");
+const result = document.getElementById("intel-fire-result");
+
+const EMPTY = { type: "FeatureCollection", features: [] };
+
+// the zones are drawn weakest first (Low contains Moderate contains Extreme)
+const FIRE_LAYERS = [
+  {
+    id: "intel-fire-zones",
+    source: "fire_zones",
+    type: "fill",
+    paint: {
+      "fill-color": matchExpression(["get", "severity"], FIRE_COLORS, FIRE_COLORS.Low),
+      "fill-opacity": ["match", ["get", "severity"], "Low", 0.18, "Moderate", 0.28, 0.42]
+    }
+  },
+  {
+    id: "intel-fire-perimeter",
+    source: "fire_perimeter",
+    type: "line",
+    paint: {
+      "line-color": "#7f1d1d",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 13, 1.8]
+    }
+  }
 ];
 
-function node(tag, text, className) {
-  const element = document.createElement(tag);
-  if (text != null) element.textContent = text;
-  if (className) element.className = className;
-  return element;
+let map = null;
+let active = false;     // the fire layers are only shown in wildfire mode
+let info = null;        // what /fire/info said (null = backend not running)
+let region = null;
+let fireData = null;    // { summary, exposure, zones, perimeter } of the region
+let pollTimer = null;
+
+
+// 404 means "not there yet", so it is not an error
+function optional(promise) {
+  return promise.catch(function (error) {
+    if (error.status === 404) {
+      return null;
+    }
+    throw error;
+  });
 }
 
-const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
-const display = (value) => typeof value === "number" ? numberFormat.format(value) : value ?? "—";
-const percent = (value) => value == null ? "—" : `${display(value * 100)}%`;
-const imageryDate = (summary) => summary?.imagery_datetime?.slice(0, 10) ?? "—";
-const optional = (promise) => promise.catch((error) => (error.status === 404 ? null : Promise.reject(error)));
+function imageryDate(summary) {
+  if (summary && summary.imagery_datetime) {
+    return summary.imagery_datetime.slice(0, 10);
+  }
+  return "—";
+}
 
-// Adds wildfire fields to asset properties (masts/cells by site_id, power lines by id).
-export function withFireExposure(collection, scores, key = "site_id") {
-  if (!scores) return collection;
-  return {
-    ...collection,
-    features: collection.features.map((feature) => {
-      const score = scores[feature.properties?.[key]];
-      return score ? { ...feature, properties: { ...feature.properties, ...score } } : feature;
-    }),
-  };
+function hasFireModel() {
+  return info !== null && info.regions[region] !== undefined;
+}
+
+
+// copies the fire numbers of every asset into its properties
+// (masts and cells are found by site_id, power lines by id)
+export function withFireExposure(collection, scores, key) {
+  if (!scores) {
+    return collection;
+  }
+  if (!key) {
+    key = "site_id";
+  }
+  const features = [];
+  for (const feature of collection.features) {
+    const props = feature.properties || {};
+    const score = scores[props[key]];
+    if (score) {
+      features.push({ ...feature, properties: { ...props, ...score } });
+    } else {
+      features.push(feature);
+    }
+  }
+  return { ...collection, features: features };
 }
 
 export function fireDetailRows(properties) {
-  if (properties.direct_fire_prob == null) return [];
+  if (properties.direct_fire_prob == null) {
+    return [];
+  }
+  let severity = properties.fire_severity_class;
+  if (!severity) {
+    severity = "—";
+  }
   return [
-    ["Direct Wildfire", `${percent(properties.direct_fire_prob)} · ${properties.fire_severity_class ?? "—"}`],
-    ["Flood + Fire (Noisy-OR)", percent(properties.p_direct_combined)],
+    ["Direct Wildfire", pct(properties.direct_fire_prob, 1) + " · " + severity],
+    ["Flood + Fire (Noisy-OR)", pct(properties.p_direct_combined, 1)]
   ];
 }
 
-export function createFireIntel({ kpiPanel, rightPanel, card, aoiSelect, button, result }) {
-  let map;
-  let active = false; // only drawn while the Wildfire hazard layer is selected
-  let info;
-  let region;
-  let data; // { summary, exposure, zones, perimeter }
-  let polling;
 
-  function updateVisibility() {
-    if (!map) return;
-    const visible = Boolean(data?.summary) && active;
-    for (const layer of layers) map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
+function updateVisibility() {
+  if (!map) {
+    return;
+  }
+  const show = fireData !== null && active;
+  for (const layer of FIRE_LAYERS) {
+    map.setLayoutProperty(layer.id, "visibility", show ? "visible" : "none");
+  }
+}
+
+function updateMapData() {
+  if (!map) {
+    return;
+  }
+  if (fireData && fireData.zones) {
+    map.getSource("intel-fire_zones").setData(fireData.zones);
+  } else {
+    map.getSource("intel-fire_zones").setData(EMPTY);
+  }
+  if (fireData && fireData.perimeter) {
+    map.getSource("intel-fire_perimeter").setData(fireData.perimeter);
+  } else {
+    map.getSource("intel-fire_perimeter").setData(EMPTY);
+  }
+  updateVisibility();
+}
+
+function updateCard() {
+  card.hidden = !(active && hasFireModel());
+}
+
+function fillAoiSelect() {
+  aoiSelect.replaceChildren();
+  if (!hasFireModel()) {
+    return;
+  }
+  const cfg = info.regions[region];
+  for (const aoi of cfg.aois) {
+    aoiSelect.add(new Option(aoi.name, aoi.id));
+  }
+  if (fireData) {
+    aoiSelect.value = fireData.summary.aoi;
+  } else {
+    aoiSelect.value = cfg.default_aoi;
+  }
+}
+
+
+// the numbers on top of the page
+export function showFireKpis() {
+  const old = kpiPanel.querySelector(".intel-fire-block");
+  if (old) {
+    old.remove();
+  }
+  if (!active) {
+    return;
   }
 
-  function setData() {
-    if (!map) return;
-    map.getSource(`intel-${zonesSource}`).setData(data?.zones ?? emptyCollection);
-    map.getSource(`intel-${perimeterSource}`).setData(data?.perimeter ?? emptyCollection);
-    updateVisibility();
-  }
-
-  function renderKpis() {
-    kpiPanel.querySelector(".intel-fire-block")?.remove();
-    if (!active) return;
-    const s = data?.summary;
-    if (!s) {
-      kpiPanel.append(node("p", info?.regions?.[region]
-        ? "No wildfire prediction for this region yet. Run the wildfire model."
-        : "No wildfire model for this region.", "intel-forecast-check intel-fire-block"));
-      return;
+  if (!fireData) {
+    let text = "No wildfire model for this region.";
+    if (hasFireModel()) {
+      text = "No wildfire prediction for this region yet. Run the wildfire model.";
     }
-    const sev = s.severity_area_km2 ?? {};
-    const ex = s.exposure ?? {};
-    const fields = [
-      ["Predicted fire area (p ≥ 0.6)", `${display(s.fire_area_km2)} km²`],
-      ["Extreme severity", `${display(sev.Extreme)} km²`],
-      ["Masts / cells inside fire", `${display(ex.masts_fire_cut)} / ${display(ex.cells_fire_cut)}`],
-      ["Power lines / substations in fire", `${display(ex.power_lines_fire_cut)} of ${display(ex.power_lines_scored)}`],
-      ["Peak fire probability", percent(s.max_fire_prob)],
-    ];
-    const wrap = node("div", null, "intel-forecast-block intel-fire-block");
-    wrap.append(node("h4", `Wildfire · Sentinel-2 pass ${imageryDate(s)} · ${s.aoi_name}`, "intel-forecast-title"));
-    const cards = node("dl", null, "intel-kpi-grid");
-    for (const [label, value] of fields) {
-      const item = node("div", null, "intel-kpi intel-kpi-fire");
-      item.append(node("dt", label), node("dd", value));
-      cards.append(item);
+    kpiPanel.append(makeEl("p", text, "intel-forecast-check intel-fire-block"));
+    return;
+  }
+
+  const s = fireData.summary;
+  const severity = s.severity_area_km2 || {};
+  const exposure = s.exposure || {};
+
+  const fields = [
+    ["Predicted fire area (p ≥ 0.6)", fmt(s.fire_area_km2, 1) + " km²"],
+    ["Extreme severity", fmt(severity.Extreme, 1) + " km²"],
+    ["Masts / cells inside fire", fmt(exposure.masts_fire_cut, 1) + " / " + fmt(exposure.cells_fire_cut, 1)],
+    ["Power lines / substations in fire", fmt(exposure.power_lines_fire_cut, 1) + " of " + fmt(exposure.power_lines_scored, 1)],
+    ["Peak fire probability", pct(s.max_fire_prob, 1)]
+  ];
+
+  const block = makeEl("div", null, "intel-forecast-block intel-fire-block");
+  block.append(makeEl("h4", "Wildfire · Sentinel-2 pass " + imageryDate(s) + " · " + s.aoi_name, "intel-forecast-title"));
+
+  const grid = makeEl("dl", null, "intel-kpi-grid");
+  for (const field of fields) {
+    const box = makeEl("div", null, "intel-kpi intel-kpi-fire");
+    box.append(makeEl("dt", field[0]), makeEl("dd", field[1]));
+    grid.append(box);
+  }
+  block.append(grid);
+  block.append(makeEl("p", s.model + ". Inputs: " + s.inputs + ". Fire share of the scene: " + pct(s.fire_share, 1) + ".",
+    "intel-forecast-check"));
+  kpiPanel.append(block);
+}
+
+// text under the run button
+function showResult(summary) {
+  if (!summary) {
+    result.replaceChildren(makeEl("p", "No wildfire prediction yet. Pick an area and run the model."));
+    return;
+  }
+  const severity = summary.severity_area_km2 || {};
+  const timing = summary.timing_s || {};
+  let tiles = "?";
+  if (summary.source_scenes) {
+    tiles = summary.source_scenes.length;
+  }
+
+  result.replaceChildren(
+    makeEl("p", summary.aoi_name + ": " + fmt(summary.fire_area_km2, 1) + " km² predicted burning or burnt ("
+      + fmt(severity.Extreme, 1) + " km² extreme).", "intel-run-headline"),
+    makeEl("p", summary.perimeter_polygons + " perimeter polygons from " + tiles + " Sentinel-2 tiles ("
+      + imageryDate(summary) + "). Run took " + fmt(timing.total, 1) + " s (download " + fmt(timing.download, 1)
+      + " s, inference " + fmt(timing.inference, 1) + " s on " + summary.device + ").")
+  );
+}
+
+function showZoneDetail(properties) {
+  const s = fireData.summary;
+  const section = makeEl("section", null, "glass-panel panel-block intel-detail");
+
+  const badge = makeEl("span", properties.severity + " · p ≥ " + properties.min_prob, "intel-chip");
+  badge.style.borderColor = FIRE_COLORS[properties.severity] || "#8a94a6";
+
+  section.append(makeEl("h3", "Predicted wildfire zone"), badge);
+  section.append(makeEl("p", "Segmented by the Sen2Fire boundary U-Net from the Sentinel-2 pass of " + imageryDate(s) + "."));
+
+  section.append(makeRows([
+    ["Zone area", fmt(properties.area_km2, 1) + " km²"],
+    ["Severity band", properties.severity + " (fire probability ≥ " + pct(properties.min_prob, 1) + ")"],
+    ["Fire-cut threshold", pct(s.fire_cut_threshold, 1)]
+  ]));
+  rightPanel.replaceChildren(section);
+}
+
+
+// loads the stored fire results of a region, returns the exposure of its assets
+export async function loadFire(newRegion) {
+  region = newRegion;
+  fireData = null;
+  updateMapData();
+
+  try {
+    const results = await Promise.all([
+      optional(api.getRegionFire(region)),
+      optional(api.getRegionFireExposure(region)),
+      optional(api.getRegionLayer(region, "fire_zones")),
+      optional(api.getRegionLayer(region, "fire_perimeter"))
+    ]);
+    if (region !== newRegion) {
+      return null;  // the user already picked another region
     }
-    wrap.append(cards, node("p", `${s.model}. Inputs: ${s.inputs}. Fire share of the scene: ${percent(s.fire_share)}.`,
-      "intel-forecast-check"));
-    kpiPanel.append(wrap);
-  }
-
-  function showOutcome(summary) {
-    if (!summary) {
-      result.replaceChildren(node("p", "No wildfire prediction yet. Pick an area and run the model."));
-      return;
+    if (results[0]) {
+      fireData = { summary: results[0], exposure: results[1], zones: results[2], perimeter: results[3] };
     }
-    const sev = summary.severity_area_km2 ?? {};
-    const t = summary.timing_s ?? {};
-    result.replaceChildren(
-      node("p", `${summary.aoi_name}: ${display(summary.fire_area_km2)} km² predicted burning or burnt `
-        + `(${display(sev.Extreme)} km² extreme).`, "intel-run-headline"),
-      node("p", `${summary.perimeter_polygons} perimeter polygons from ${summary.source_scenes?.length ?? "?"} `
-        + `Sentinel-2 tiles (${imageryDate(summary)}). Run took ${display(t.total)} s `
-        + `(download ${display(t.download)} s, inference ${display(t.inference)} s on ${summary.device}).`),
-    );
+  } catch (error) {
+    console.error(error);
+    fireData = null;
   }
 
-  function renderZoneDetail(properties) {
-    const s = data?.summary;
-    const section = node("section", null, "glass-panel panel-block intel-detail");
-    const badge = node("span", `${properties.severity} · p ≥ ${properties.min_prob}`, "intel-chip");
-    badge.style.borderColor = fireColors[properties.severity] ?? "#8a94a6";
-    section.append(node("h3", "Predicted wildfire zone"), badge,
-      node("p", `Segmented by the Sen2Fire boundary U-Net from the Sentinel-2 pass of ${imageryDate(s)}.`));
-    const rows = [
-      ["Zone area", `${display(properties.area_km2)} km²`],
-      ["Severity band", `${properties.severity} (fire probability ≥ ${percent(properties.min_prob)})`],
-      ["Fire-cut threshold", percent(s?.fire_cut_threshold)],
-      ["Imagery", (s?.source_scenes ?? []).join(", ") || "—"],
-    ];
-    const list = node("dl");
-    for (const [label, value] of rows) {
-      const row = node("div", null, "kv-row");
-      row.append(node("dt", label), node("dd", value));
-      list.append(row);
-    }
-    section.append(list);
-    rightPanel.replaceChildren(section);
-  }
+  fillAoiSelect();
+  updateMapData();
+  updateCard();
+  showResult(fireData ? fireData.summary : null);
 
-  async function load(nextRegion) {
-    region = nextRegion;
-    data = undefined;
-    setData();
-    const supported = Boolean(info?.regions?.[region]);
-    try {
-      const [summary, exposure, zones, perimeter] = await Promise.all([
-        optional(getRegionFire(region)),
-        optional(getRegionFireExposure(region)),
-        optional(getRegionLayer(region, zonesSource)),
-        optional(getRegionLayer(region, perimeterSource)),
-      ]);
-      if (region !== nextRegion) return null;
-      data = summary ? { summary, exposure, zones, perimeter } : undefined;
-    } catch (error) {
-      console.error(error);
-      data = undefined;
-    }
-    fillAois();
-    setData();
-    updateCard();
-    showOutcome(data?.summary);
-    return data?.exposure ?? null;
+  if (fireData) {
+    return fireData.exposure;
   }
+  return null;
+}
 
-  function updateCard() {
-    card.hidden = !(active && info?.regions?.[region]);
+export function fireAvailable() {
+  return fireData !== null || hasFireModel();
+}
+
+export function setFireActive(on) {
+  active = on;
+  updateVisibility();
+  updateCard();
+}
+
+
+function progressView(job) {
+  const bar = makeEl("div", null, "intel-progress");
+  const fill = document.createElement("i");
+  if (job.fraction == null) {
+    bar.classList.add("is-indeterminate");
+    fill.style.width = "0%";
+  } else {
+    fill.style.width = Math.round(job.fraction * 100) + "%";
   }
+  bar.append(fill);
 
-  function fillAois() {
-    const cfg = info?.regions?.[region];
-    aoiSelect.replaceChildren(...(cfg?.aois ?? []).map(({ id, name }) => new Option(name, id)));
-    if (cfg) aoiSelect.value = data?.summary?.aoi ?? cfg.default_aoi;
-  }
-
-  function progressView(job) {
-    const bar = node("div", null, "intel-progress");
-    const fill = node("i");
-    fill.style.width = `${Math.round((job.fraction ?? 0) * 100)}%`;
-    if (job.fraction == null) bar.classList.add("is-indeterminate");
-    bar.append(fill);
-    const stage = { queued: "Queued", model: "Loading model", download: "Downloading Sentinel-2",
-      inference: "Running the U-Net", export: "Writing map layers" }[job.stage] ?? job.stage;
-    return [node("p", stage, "intel-run-headline"), bar, node("p", job.detail ?? "")];
-  }
-
-  async function poll(runRegion, onDone) {
-    clearTimeout(polling);
-    let job;
-    try {
-      job = await getRegionFireRun(runRegion);
-    } catch (error) {
-      result.replaceChildren(node("p", `Lost contact with the backend: ${error.message}`, "intel-run-error"));
-      finish();
-      return;
-    }
-    if (runRegion !== region) return finish();
-    if (job.state === "running") {
-      result.replaceChildren(...progressView(job));
-      polling = setTimeout(() => poll(runRegion, onDone), 1000);
-      return;
-    }
-    if (job.state === "error") {
-      result.replaceChildren(node("p", `Model run failed: ${job.error}`, "intel-run-error"));
-      return finish();
-    }
-    finish();
-    const exposure = await load(runRegion);
-    onDone?.(exposure);
-  }
-
-  function finish() {
-    button.disabled = false;
-    button.textContent = "Run wildfire model";
-  }
-
-  return {
-    layers,
-    load,
-    renderKpis,
-    // The region has stored results or a backend that can run the model.
-    available: () => Boolean(data?.summary || info?.regions?.[region]),
-    setActive(on) {
-      active = on;
-      updateVisibility();
-      updateCard();
-    },
-    async init(onDone) {
-      try {
-        info = await getFireInfo();
-      } catch {
-        info = null; // static deployment: no Python backend, show stored results only
-      }
-      button.addEventListener("click", async () => {
-        if (!region) return;
-        button.disabled = true;
-        button.textContent = "Running…";
-        try {
-          await runRegionFire(region, aoiSelect.value);
-        } catch (error) {
-          if (error.status !== 409) {
-            result.replaceChildren(node("p", `Model run failed: ${error.message}`, "intel-run-error"));
-            finish();
-            return;
-          }
-        }
-        poll(region, onDone);
-      });
-    },
-    // Resume showing progress if a run is already going (e.g. after a reload).
-    async resume(onDone) {
-      if (!info?.regions?.[region]) return;
-      const job = await getRegionFireRun(region).catch(() => null);
-      if (job?.state === "running") {
-        button.disabled = true;
-        button.textContent = "Running…";
-        poll(region, onDone);
-      }
-    },
-    attachMap(instance, beforeId) {
-      map = instance;
-      for (const name of [zonesSource, perimeterSource]) {
-        map.addSource(`intel-${name}`, { type: "geojson", data: emptyCollection });
-      }
-      for (const layer of layers) {
-        map.addLayer({ ...layer, source: `intel-${layer.source}`, layout: { visibility: "none" } }, beforeId);
-      }
-      setData();
-    },
-    zoneAt(point) {
-      if (!map || !data || !map.getLayer(fireZonesId)) return false;
-      const zones = map.queryRenderedFeatures(point, { layers: [fireZonesId] });
-      if (!zones.length) return false;
-      // Report the strongest band under the cursor.
-      const order = { Low: 1, Moderate: 2, Extreme: 3 };
-      zones.sort((a, b) => (order[b.properties.severity] ?? 0) - (order[a.properties.severity] ?? 0));
-      renderZoneDetail(zones[0].properties);
-      return true;
-    },
+  const stageNames = {
+    queued: "Queued",
+    model: "Loading model",
+    download: "Downloading Sentinel-2",
+    inference: "Running the U-Net",
+    export: "Writing map layers"
   };
+  let stage = stageNames[job.stage];
+  if (!stage) {
+    stage = job.stage;
+  }
+
+  return [makeEl("p", stage, "intel-run-headline"), bar, makeEl("p", job.detail || "")];
+}
+
+function runFinished() {
+  runButton.disabled = false;
+  runButton.textContent = "Run wildfire model";
+}
+
+// asks the backend every second how the run is going
+async function checkRun(runRegion, onDone) {
+  clearTimeout(pollTimer);
+
+  let job;
+  try {
+    job = await api.getRegionFireRun(runRegion);
+  } catch (error) {
+    result.replaceChildren(makeEl("p", "Lost contact with the backend: " + error.message, "intel-run-error"));
+    runFinished();
+    return;
+  }
+
+  if (runRegion !== region) {
+    runFinished();
+    return;
+  }
+
+  if (job.state === "running") {
+    result.replaceChildren(...progressView(job));
+    pollTimer = setTimeout(function () {
+      checkRun(runRegion, onDone);
+    }, 1000);
+    return;
+  }
+
+  if (job.state === "error") {
+    result.replaceChildren(makeEl("p", "Model run failed: " + job.error, "intel-run-error"));
+    runFinished();
+    return;
+  }
+
+  // done: load the new results
+  runFinished();
+  const exposure = await loadFire(runRegion);
+  if (onDone) {
+    onDone(exposure);
+  }
+}
+
+export async function initFire(onDone) {
+  try {
+    info = await api.getFireInfo();
+  } catch (error) {
+    info = null;  // no backend (static site): we can only show the stored results
+  }
+
+  runButton.addEventListener("click", async function () {
+    if (!region) {
+      return;
+    }
+    runButton.disabled = true;
+    runButton.textContent = "Running…";
+    try {
+      await api.runRegionFire(region, aoiSelect.value);
+    } catch (error) {
+      // 409 = a run is already going, then we just follow it
+      if (error.status !== 409) {
+        result.replaceChildren(makeEl("p", "Model run failed: " + error.message, "intel-run-error"));
+        runFinished();
+        return;
+      }
+    }
+    checkRun(region, onDone);
+  });
+}
+
+// after a page reload: show the progress if a run is still going
+export async function resumeFire(onDone) {
+  if (!hasFireModel()) {
+    return;
+  }
+  let job = null;
+  try {
+    job = await api.getRegionFireRun(region);
+  } catch (error) {
+    job = null;
+  }
+  if (job && job.state === "running") {
+    runButton.disabled = true;
+    runButton.textContent = "Running…";
+    checkRun(region, onDone);
+  }
+}
+
+export function addFireLayers(mapInstance, beforeId) {
+  map = mapInstance;
+  map.addSource("intel-fire_zones", { type: "geojson", data: EMPTY });
+  map.addSource("intel-fire_perimeter", { type: "geojson", data: EMPTY });
+
+  for (const layer of FIRE_LAYERS) {
+    const copy = Object.assign({}, layer);
+    copy.source = "intel-" + layer.source;
+    copy.layout = { visibility: "none" };
+    map.addLayer(copy, beforeId);
+  }
+  updateMapData();
+}
+
+// shows the fire zone under a click, returns false if there is none
+export function showFireZone(point) {
+  if (!map || !fireData) {
+    return false;
+  }
+  const zones = map.queryRenderedFeatures(point, { layers: ["intel-fire-zones"] });
+  if (zones.length === 0) {
+    return false;
+  }
+
+  // the zones lie on top of each other, take the strongest one
+  const order = { Low: 1, Moderate: 2, Extreme: 3 };
+  let best = zones[0];
+  for (const zone of zones) {
+    if ((order[zone.properties.severity] || 0) > (order[best.properties.severity] || 0)) {
+      best = zone;
+    }
+  }
+  showZoneDetail(best.properties);
+  return true;
 }

@@ -1,6 +1,5 @@
-// Mirrors the FastAPI backend's /api/regions endpoints (backend-regions-api
-// branch) so the deployed site works without a Python server. The regional
-// ML exports are static files bundled under public/data/regions/.
+// Serves the Intel endpoints (/api/intel/regions/...) from the files in public/data/regions,
+// so the deployed site works without a Python server. The regional ML exports are static files.
 const REGIONS = {
   galati: "Galați Floods — EMSR758",
   grecia: "Storm Daniel — EMSR692",
@@ -93,12 +92,12 @@ export default {
       });
     }
 
-    if (url.pathname === "/api/regions" || url.pathname.startsWith("/api/regions/")) {
+    if (url.pathname === "/api/intel/regions" || url.pathname.startsWith("/api/intel/regions/")) {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return Response.json({ detail: "Method Not Allowed" }, { status: 405 });
       }
       const parts = url.pathname
-        .slice("/api/regions".length)
+        .slice("/api/intel/regions".length)
         .split("/")
         .filter(Boolean)
         .map(decodeURIComponent);
